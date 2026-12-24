@@ -1,0 +1,11 @@
+target/
+.env*
+!.env.example
+.idea/
+.vscode/
+*.iml
+*.log
+*.pem
+*.key
+application-local.*
+.DS_Store
