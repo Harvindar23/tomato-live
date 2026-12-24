@@ -18,6 +18,8 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/tomato_live
       SPRING_DATASOURCE_USERNAME: tomato_app
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      TOMATO_JWT_SECRET: ${TOMATO_JWT_SECRET:?Set TOMATO_JWT_SECRET}
+      TOMATO_EVAL_ENABLED: ${TOMATO_EVAL_ENABLED:-false}
     depends_on:
       db:
         condition: service_healthy

@@ -4,11 +4,11 @@
 
 A Java 25 backend for restaurant order dispatch and live rider tracking.
 
-**Phase 1** implements the HTTP service, database migration, access controls, health check and OpenAPI entry point. Orders, actor tokens, dispatch, payments and tracking are still planned. See [architecture](ARCHITECTURE.md).
+**Phase 2** adds JWT role enforcement and the evaluator actor endpoint to the HTTP and database foundation. Orders, dispatch, payments and tracking are planned. See [architecture](ARCHITECTURE.md).
 
 ## Run locally with Docker Compose
 
-Set `DB_PASSWORD` to a fresh local password in your shell or an untracked `.env` file, then run
+Set `DB_PASSWORD` to a fresh local password and `TOMATO_JWT_SECRET` to a securely generated value of at least 32 bytes in your shell or an untracked `.env` file. For example, generate a signing secret with `openssl rand -hex 32`. Then run
 
 ```sh
 docker compose up --build
@@ -32,10 +32,22 @@ Use JDK 25 and a dedicated PostgreSQL database with PostGIS installed. Have the 
 | `SPRING_DATASOURCE_URL` | `jdbc:postgresql://127.0.0.1:55432/tomato_live` |
 | `SPRING_DATASOURCE_USERNAME` | `tomato_app` |
 | `SPRING_DATASOURCE_PASSWORD` | Required |
+| `TOMATO_JWT_SECRET` | Required |
+| `TOMATO_EVAL_ENABLED` | `false` |
 | `PORT` | 8080 |
 
 Set `JAVA_HOME` to JDK 25. Run `./mvnw verify` and then `./mvnw spring-boot:run`. On Windows use `.\mvnw.cmd`. The tests start a real HTTP server on a random port and apply Flyway migrations to the configured database. Use a disposable database for testing.
 
 ## Deployment
 
-Build the image with `docker build -t tomato-live .`. Set the three datasource variables through the host's secret manager. Use a private database connection, HTTPS at the edge and `/actuator/health` as the readiness check. The local Compose file is intended for development.
+Build the image with `docker build -t tomato-live .`. Set the datasource variables and JWT secret through the host's secret manager. Use a private database connection, HTTPS at the edge and `/actuator/health` as the readiness check. The local Compose file is intended for development.
+
+## Evaluator actors
+
+Set `TOMATO_EVAL_ENABLED=true` and restart to enable `POST /api/eval/actors`. Keep this flag off in environments that hold real user data. The endpoint is intentionally unauthenticated for the competition evaluator and issues tokens only for synthetic actors created by that request.
+
+```json
+{"riders": 1, "restaurants": 1, "customers": 1, "near": {"lat": 28.6, "lng": 77.2}, "rider_capacity": 2}
+```
+
+The response contains `riders` with `id`, `token`, and `capacity`, plus `restaurants` and `customers` with `id` and `token`. Each count may range from 0 to 500. Send the returned JWT in the `Authorization: Bearer <token>` header. Tokens expire after eight hours. Admin access requires a trusted admin token, which the evaluator endpoint never creates.

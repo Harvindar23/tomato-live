@@ -19,3 +19,6 @@ springdoc:
   swagger-ui:
     path: /docs
     disable-swagger-default-url: true
+tomato:
+  eval:
+    enabled: ${TOMATO_EVAL_ENABLED:false}

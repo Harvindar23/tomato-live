@@ -29,6 +29,8 @@ jobs:
           distribution: 'zulu'
           java-version: '25'
           cache: maven
+      - name: Generate test signing secret
+        run: echo "TOMATO_JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
       - run: ./mvnw -B -ntp verify
       - name: Verify container startup
         env:
