@@ -28,7 +28,12 @@ class TrackingStreams {
         emitter.onCompletion(() -> streams.remove(emitter));
         emitter.onTimeout(emitter::complete);
         emitter.onError(error -> streams.remove(emitter));
-        if (send(emitter, snapshotEvent(initial))) {
+        if (!send(emitter, snapshotEvent(initial))) {
+            return emitter;
+        }
+        if (terminal(initial)) {
+            emitter.complete();
+        } else {
             streams.put(emitter, new Subscription(initial, Instant.now()));
         }
         return emitter;
@@ -62,9 +67,19 @@ class TrackingStreams {
 
     private void update(SseEmitter emitter, Subscription previous, TrackingSnapshot snapshot,
                         Instant now, SseEmitter.SseEventBuilder event) {
-        if (send(emitter, event)) {
+        if (!send(emitter, event)) {
+            return;
+        }
+        if (terminal(snapshot)) {
+            streams.remove(emitter);
+            emitter.complete();
+        } else {
             streams.replace(emitter, previous, new Subscription(snapshot, now));
         }
+    }
+
+    private boolean terminal(TrackingSnapshot snapshot) {
+        return "DELIVERED".equals(snapshot.status()) || "CANCELLED".equals(snapshot.status());
     }
 
     private SseEmitter.SseEventBuilder snapshotEvent(TrackingSnapshot snapshot) {

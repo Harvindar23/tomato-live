@@ -26,6 +26,10 @@ SSE sends a snapshot as soon as the owning customer connects. Once a second the 
 
 The ETA uses two legs before pickup and one after pickup. A geographic distance multiplier and nominal rider speed approximate road travel. Delivery resolves the estimate to zero, and a stale rider position clears the estimate. The estimate excludes traffic and turn-by-turn routing.
 
+## Support tools
+
+The support endpoint checks ownership before sending the question to the optional Gemini tool selector. Only two read operations are allowed. The server binds the selected tool to the authorized order, reads its location, status and payment facts in a consistent database snapshot, and formats the response. The model cannot supply an order ID or a status. If the provider is unavailable, the local tool selector uses the same facts and response formatting.
+
 ## Verification
 
 GitHub Actions runs Maven verification against PostGIS and starts the Compose stack to exercise health and documentation over HTTP. Later phases will add concurrent acceptance tests and a moving-rider simulator.

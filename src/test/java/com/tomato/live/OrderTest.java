@@ -31,7 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"tomato.eval.enabled=true", "TOMATO_PAYMENT_WEBHOOK_SECRET=local-webhook-test-only",
-                "tomato.dispatch.enabled=false"})
+                "tomato.dispatch.enabled=false", "TOMATO_GEMINI_API_KEY="})
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class OrderTest {
     private final HttpClient http = HttpClient.newHttpClient();
@@ -220,12 +220,44 @@ class OrderTest {
             var delivered = readEvent(events);
             assertThat(delivered.get("status").asString()).isEqualTo("DELIVERED");
             assertThat(delivered.get("eta_seconds").asLong()).isZero();
+            assertThat(CompletableFuture.supplyAsync(events::hasNext).get(10, TimeUnit.SECONDS)).isFalse();
         }
     }
 
     private JsonNode readEvent(Iterator<String> events) throws Exception {
         return CompletableFuture.supplyAsync(() -> json.readTree(events.next().substring("data:".length())))
                 .get(10, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void answersFromOwnedOrdersAndClassifiesExpiredOffers() throws Exception {
+        UUID placed = orderId(send(createRequest(UUID.randomUUID().toString(), "349.00", 0)));
+        var payment = json.readTree(askSupport(placed, 0, "Why is my order late?").body());
+        assertThat(payment.get("status").asString()).isEqualTo("PLACED");
+        assertThat(payment.get("delay_reason").asString()).isEqualTo("PAYMENT_PENDING");
+        assertThat(payment.get("tool").asString()).isEqualTo("get_delay_reason");
+        assertThat(askSupport(placed, 1, "Where is my order?").statusCode()).isEqualTo(403);
+        assertThat(askSupport(UUID.randomUUID(), 0, "Where is my order?").statusCode()).isEqualTo(404);
+
+        ping(0, 0);
+        UUID ready = makeReady();
+        drainDueJobs();
+        database.update("UPDATE rider_offers SET expires_at = now() - interval '1 second' WHERE order_id = ?", ready);
+        database.update("UPDATE dispatch_jobs SET due_at = now() WHERE order_id = ?", ready);
+        drainDueJobs();
+        var delay = json.readTree(askSupport(ready, 0, "Why is my order late?").body());
+        assertThat(delay.get("delay_reason").asString()).isEqualTo("OFFER_TIMEOUT");
+        assertThat(delay.get("eta_seconds").isNull()).isTrue();
+        var status = json.readTree(askSupport(ready, 0, "Where is my order?").body());
+        assertThat(status.get("tool").asString()).isEqualTo("get_order_status");
+        assertThat(status.get("status").asString()).isEqualTo("READY");
+    }
+
+    private HttpResponse<String> askSupport(UUID order, int customer, String question) throws Exception {
+        String body = json.writeValueAsString(java.util.Map.of("order_id", order, "question", question));
+        var request = request("/api/support/ask", token("customers", customer))
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build();
+        return send(request);
     }
 
     private UUID makeReady() throws Exception {

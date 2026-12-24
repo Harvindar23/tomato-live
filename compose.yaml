@@ -21,6 +21,8 @@ services:
       TOMATO_JWT_SECRET: ${TOMATO_JWT_SECRET:?Set TOMATO_JWT_SECRET}
       TOMATO_EVAL_ENABLED: ${TOMATO_EVAL_ENABLED:-false}
       TOMATO_PAYMENT_WEBHOOK_SECRET: ${TOMATO_PAYMENT_WEBHOOK_SECRET:-}
+      TOMATO_GEMINI_API_KEY: ${TOMATO_GEMINI_API_KEY:-}
+      TOMATO_GEMINI_MODEL: ${TOMATO_GEMINI_MODEL:-gemini-2.5-flash-lite}
     depends_on:
       db:
         condition: service_healthy

@@ -4,7 +4,7 @@
 
 A Java 25 backend for restaurant order dispatch and live rider tracking.
 
-**Phase 7** adds live order tracking and an estimated arrival time to the dispatch API. See [architecture](ARCHITECTURE.md).
+**Phase 8** adds grounded order support to dispatch and live tracking. See [architecture](ARCHITECTURE.md).
 
 ## Run locally with Docker Compose
 
@@ -35,6 +35,8 @@ Use JDK 25 and a dedicated PostgreSQL database with PostGIS installed. Have the 
 | `TOMATO_JWT_SECRET` | Required |
 | `TOMATO_EVAL_ENABLED` | `false` |
 | `TOMATO_PAYMENT_WEBHOOK_SECRET` | Required to verify payment webhooks |
+| `TOMATO_GEMINI_API_KEY` | Optional. Enables Gemini function selection |
+| `TOMATO_GEMINI_MODEL` | `gemini-2.5-flash-lite` |
 | `PORT` | 8080 |
 
 Set `JAVA_HOME` to JDK 25. Run `./mvnw verify` and then `./mvnw spring-boot:run`. On Windows use `.\mvnw.cmd`. The tests start a real HTTP server on a random port and apply Flyway migrations to the configured database. Use a disposable database for testing.
@@ -97,3 +99,9 @@ data: {"order_id":"<order UUID>","status":"PICKED_UP","rider_id":"<rider UUID>",
 ```
 
 Each connection starts with the current snapshot. Subsequent events carry new positions or statuses, and a heartbeat is sent during idle periods. Reconnect for a fresh snapshot. ETA uses geographic distance with a road-distance adjustment and a nominal speed of 25 km/h. It is absent when a current rider location is unavailable.
+
+## Order support
+
+Send `POST /api/support/ask` with the owning customer's token and a body such as `{"order_id":"<order UUID>","question":"Why is my order late?"}`.
+
+The response includes an answer, current status, any available ETA, a delay reason for operational reporting, and the tool used. Gemini may select `get_order_status` or `get_delay_reason` when configured. The provider receives the question text. The server executes the selected tool for the authorized order and formats the answer from database facts. Without a key or on provider failure, the server selects the tool locally and returns the same response shape.
