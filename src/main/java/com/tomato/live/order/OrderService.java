@@ -1,0 +1,74 @@
+package com.tomato.live.order;
+
+import com.tomato.live.auth.ActorIdentity;
+import com.tomato.live.auth.ActorRepository;
+import com.tomato.live.auth.ActorRole;
+import com.tomato.live.common.ApiException;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+class OrderService {
+    private final OrderRepository orders;
+    private final ActorRepository actors;
+
+    OrderService(OrderRepository orders, ActorRepository actors) {
+        this.orders = orders;
+        this.actors = actors;
+    }
+
+    @Transactional
+    public OrderResponse create(ActorIdentity customer, String key, OrderRequests.Create request) {
+        OrderPolicy.requireCustomer(customer);
+        requireRegisteredActor(customer);
+        if (!actors.exists(request.restaurantId(), ActorRole.RESTAURANT)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_RESTAURANT", "Restaurant does not exist.");
+        }
+        Order order = orders.insert(customer.id(), key, request)
+                .map(created -> recordCreation(created, customer.id()))
+                .orElseGet(() -> replay(customer.id(), key, request));
+        return OrderResponse.from(order);
+    }
+
+    public OrderResponse get(UUID orderId, ActorIdentity actor) {
+        Order order = orders.findById(orderId).orElseThrow(OrderService::notFound);
+        OrderPolicy.requireReadAccess(order, actor);
+        return OrderResponse.from(order);
+    }
+
+    @Transactional
+    public OrderResponse transition(UUID orderId, ActorIdentity actor, OrderStatus next) {
+        requireRegisteredActor(actor);
+        Order order = orders.lockById(orderId).orElseThrow(OrderService::notFound);
+        OrderPolicy.validateTransition(order, actor, next);
+        Order updated = orders.setStatus(orderId, next);
+        orders.appendStatus(orderId, next, actor.id());
+        return OrderResponse.from(updated);
+    }
+
+    private void requireRegisteredActor(ActorIdentity actor) {
+        if (!actors.exists(actor.id(), actor.role())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "This actor is not registered.");
+        }
+    }
+
+    private Order recordCreation(Order order, UUID customerId) {
+        orders.appendStatus(order.id(), OrderStatus.PLACED, customerId);
+        return order;
+    }
+
+    private Order replay(UUID customerId, String key, OrderRequests.Create request) {
+        Order existing = orders.findByKey(customerId, key).orElseThrow();
+        if (!existing.matches(request)) {
+            throw new ApiException(HttpStatus.CONFLICT, "IDEMPOTENCY_CONFLICT",
+                    "Use a new idempotency key for a different order.");
+        }
+        return existing;
+    }
+
+    private static ApiException notFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND", "Order does not exist.");
+    }
+}

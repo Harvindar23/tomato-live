@@ -4,9 +4,11 @@
 
 A single Spring Boot application serves HTTP requests and connects to PostgreSQL through a JDBC pool. Flyway enables PostGIS during startup. The health check includes database connectivity. The integration test executes a geographical distance query against the database, which catches missing spatial functions even when a basic connection succeeds.
 
-Spring Security validates signed bearer JWTs and maps role claims to route permissions. Rider routes require both the rider role and a token subject matching the rider ID in the path. Admin routes require the admin role. Order ownership checks will be added with the order endpoints. Discovery, health and OpenAPI resources are public. The service does not use browser sessions or cookie credentials. Revisit CSRF protection if cookie authentication is introduced.
+Spring Security validates signed bearer JWTs and maps role claims to route permissions. Rider routes require both the rider role and a token subject matching the rider ID in the path. Admin routes require the admin role. The order service checks customer, restaurant, and rider ownership alongside the requested transition. Discovery, health and OpenAPI resources are public. The service does not use browser sessions or cookie credentials. Revisit CSRF protection if cookie authentication is introduced.
 
 The evaluator endpoint is enabled by configuration and creates synthetic actors in a single transaction. PostgreSQL stores their stable IDs, roles, capacity and initial coordinates, while the tokens carry the actor IDs and roles. The coordinates supplied during provisioning are seed data. The rider location ingestion phase will use ping timestamps to decide dispatch eligibility.
+
+Order creation relies on a unique constraint on customer ID and idempotency key. If two requests arrive together, PostgreSQL allows one insert. The other request reads the committed row and compares its original order inputs. An order change locks the row before validating the transition. That prevents two concurrent requests from applying transitions based on the same stale status. The change and its history entry commit together.
 
 ## Planned dispatch boundary
 

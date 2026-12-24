@@ -1,0 +1,73 @@
+package com.tomato.live.order;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.OffsetDateTime;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+@Repository
+class OrderRepository {
+    private static final String COLUMNS = """
+            id, customer_id, restaurant_id, rider_id, status,
+            total, delivery_latitude, delivery_longitude, paid_at
+            """;
+    private final JdbcClient jdbc;
+
+    OrderRepository(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    Optional<Order> insert(UUID customer, String key, OrderRequests.Create request) {
+        return jdbc.sql("""
+                INSERT INTO orders (id, customer_id, restaurant_id, idempotency_key, total,
+                                    delivery_latitude, delivery_longitude)
+                VALUES (:id, :customer, :restaurant, :key, :total, :lat, :lng)
+                ON CONFLICT (customer_id, idempotency_key) DO NOTHING
+                RETURNING
+                """ + COLUMNS)
+                .param("id", UUID.randomUUID())
+                .param("customer", customer)
+                .param("restaurant", request.restaurantId())
+                .param("key", key)
+                .param("total", request.total())
+                .param("lat", request.deliveryLat())
+                .param("lng", request.deliveryLng())
+                .query(this::readOrder).optional();
+    }
+
+    Optional<Order> findByKey(UUID customer, String key) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM orders WHERE customer_id = :customer AND idempotency_key = :key")
+                .param("customer", customer).param("key", key).query(this::readOrder).optional();
+    }
+
+    Optional<Order> findById(UUID id) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM orders WHERE id = :id")
+                .param("id", id).query(this::readOrder).optional();
+    }
+
+    Optional<Order> lockById(UUID id) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM orders WHERE id = :id FOR UPDATE")
+                .param("id", id).query(this::readOrder).optional();
+    }
+
+    Order setStatus(UUID id, OrderStatus status) {
+        return jdbc.sql("UPDATE orders SET status = :status WHERE id = :id RETURNING " + COLUMNS)
+                .param("id", id).param("status", status.name()).query(this::readOrder).single();
+    }
+
+    void appendStatus(UUID id, OrderStatus status, UUID actorId) {
+        jdbc.sql("INSERT INTO order_status_history (order_id, status, actor_id) VALUES (:id, :status, :actor)")
+                .param("id", id).param("status", status.name()).param("actor", actorId).update();
+    }
+
+    private Order readOrder(ResultSet row, int rowNumber) throws SQLException {
+        return new Order(row.getObject("id", UUID.class), row.getObject("customer_id", UUID.class),
+                row.getObject("restaurant_id", UUID.class), row.getObject("rider_id", UUID.class),
+                OrderStatus.valueOf(row.getString("status")), row.getBigDecimal("total"),
+                row.getDouble("delivery_latitude"), row.getDouble("delivery_longitude"),
+                row.getObject("paid_at", OffsetDateTime.class));
+    }
+}

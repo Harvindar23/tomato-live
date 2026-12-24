@@ -12,6 +12,11 @@ public class ActorRepository {
         this.jdbc = jdbc;
     }
 
+    public boolean exists(UUID id, ActorRole role) {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM actors WHERE id = :id AND role = :role)")
+                .param("id", id).param("role", role.name()).query(Boolean.class).single();
+    }
+
     public void insert(UUID id, ActorRole role, Integer capacity, Double latitude, Double longitude) {
         jdbc.sql("""
                 INSERT INTO actors (id, role, capacity, latitude, longitude)

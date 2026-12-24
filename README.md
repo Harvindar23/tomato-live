@@ -4,7 +4,7 @@
 
 A Java 25 backend for restaurant order dispatch and live rider tracking.
 
-**Phase 2** adds JWT role enforcement and the evaluator actor endpoint to the HTTP and database foundation. Orders, dispatch, payments and tracking are planned. See [architecture](ARCHITECTURE.md).
+**Phase 3** supports actor provisioning, order creation, order reads, and status transitions. Payments, dispatch, and tracking are planned. See [architecture](ARCHITECTURE.md).
 
 ## Run locally with Docker Compose
 
@@ -51,3 +51,15 @@ Set `TOMATO_EVAL_ENABLED=true` and restart to enable `POST /api/eval/actors`. Ke
 ```
 
 The response contains `riders` with `id`, `token`, and `capacity`, plus `restaurants` and `customers` with `id` and `token`. Each count may range from 0 to 500. Send the returned JWT in the `Authorization: Bearer <token>` header. Tokens expire after eight hours. Admin access requires a trusted admin token, which the evaluator endpoint never creates.
+
+## Orders
+
+Send `POST /api/orders` with a customer token, a nonblank `Idempotency-Key` of up to 128 characters, and a JSON body.
+
+```json
+{"restaurant_id":"<restaurant UUID>","total":349.00,"delivery_lat":28.61,"delivery_lng":77.21}
+```
+
+`total` is the quoted amount for the mock checkout, expressed in major currency units with up to two decimal places. The API returns `id`, `status`, `total`, `restaurant_id`, `rider_id`, and `payment_status`. An exact retry with the same key returns the original order ID and its current state. Changing the payload under the same customer's key returns `409`. Another customer may use the same key independently.
+
+Read the order with `GET /api/orders/{id}`. Change status with `POST /api/orders/{id}/status` using a body such as `{"status":"ACCEPTED"}`. The owning restaurant controls acceptance and readiness. Acceptance requires successful payment. The assigned rider controls pickup and delivery. The customer may cancel a placed order, and the restaurant or a registered admin may cancel before pickup.
