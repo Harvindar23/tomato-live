@@ -4,7 +4,7 @@
 
 A Java 25 backend for restaurant order dispatch and live rider tracking.
 
-**Phase 4** supports actor provisioning, orders, and signed payment webhooks. Dispatch and tracking are planned. See [architecture](ARCHITECTURE.md).
+**Phase 5** supports actor provisioning, orders, signed payment webhooks, and rider location updates. Dispatch and tracking are planned. See [architecture](ARCHITECTURE.md).
 
 ## Run locally with Docker Compose
 
@@ -74,3 +74,7 @@ Send `POST /api/payments/webhook` with `Content-Type: application/json` and `X-S
 ```
 
 A matching payment returns `200` and unlocks restaurant acceptance. Signatures outside a five-minute window return `401`. A processed event ID or a mismatched amount returns `409`. Rejected events cannot mark an order paid.
+
+## Rider locations
+
+Send `POST /api/riders/{id}/location` with that rider's token and a body such as `{"lat":28.61,"lng":77.21}`. Send a ping every five seconds. The API returns `204` after accepting a valid ping. Location search excludes riders who have gone 60 seconds without a ping.
