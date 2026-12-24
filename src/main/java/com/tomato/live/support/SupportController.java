@@ -2,6 +2,7 @@ package com.tomato.live.support;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tomato.live.auth.ActorIdentity;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@SecurityRequirement(name = "bearerAuth")
 class SupportController {
     private final SupportService support;
 

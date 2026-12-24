@@ -45,6 +45,8 @@ Set `JAVA_HOME` to JDK 25. Run `./mvnw verify` and then `./mvnw spring-boot:run`
 
 Build the image with `docker build -t tomato-live .`. Set the datasource variables and JWT secret through the host's secret manager. Use a private database connection, HTTPS at the edge and `/actuator/health` as the readiness check. The local Compose file is intended for development.
 
+See [deployment and evaluator handoff](DEPLOYMENT.md) for configuration, public smoke tests, and walkthrough topics.
+
 ## Evaluator actors
 
 Set `TOMATO_EVAL_ENABLED=true` and restart to enable `POST /api/eval/actors`. Keep this flag off in environments that hold real user data. The endpoint is intentionally unauthenticated for the competition evaluator and issues tokens only for synthetic actors created by that request.

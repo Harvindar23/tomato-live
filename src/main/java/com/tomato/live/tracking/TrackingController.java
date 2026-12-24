@@ -1,6 +1,7 @@
 package com.tomato.live.tracking;
 
 import com.tomato.live.auth.ActorIdentity;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import java.util.UUID;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -11,6 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 @RestController
+@SecurityRequirement(name = "bearerAuth")
 class TrackingController {
     private final TrackingService tracking;
     private final TrackingStreams streams;

@@ -39,7 +39,8 @@ class FoundationTest {
     void servesHealthAndApiDocumentation() throws Exception {
         assertThat(get("/actuator/health").body()).contains("\"status\":\"UP\"");
         assertThat(get("/docs").body()).contains("Swagger UI");
-        assertThat(get("/v3/api-docs").body()).contains("\"openapi\"", "\"paths\"");
+        assertThat(get("/v3/api-docs").body()).contains("\"openapi\"", "\"paths\"", "bearerAuth",
+                "Idempotency-Key", "X-Signature", "/api/orders/{id}/track");
         assertThat(get("/").body()).contains("/docs");
     }
 

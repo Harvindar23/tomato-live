@@ -270,11 +270,12 @@ class OrderTest {
     }
 
     private void drainDueJobs() {
-        for (int i = 0; i < 30; i++) {
+        for (int i = 0; i < 1_000; i++) {
             if (!worker.processOne()) {
                 return;
             }
         }
+        throw new AssertionError("Dispatch queue did not drain its due jobs.");
     }
 
     private void ping(int rider, double offset) throws Exception {

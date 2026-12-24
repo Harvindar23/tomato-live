@@ -1,5 +1,6 @@
 package com.tomato.live.dispatch;
 
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -10,6 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/riders/{id}/offers")
+@SecurityRequirement(name = "bearerAuth")
 class OfferController {
     private final OfferService offers;
 

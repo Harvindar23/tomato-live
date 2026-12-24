@@ -1,6 +1,9 @@
 package com.tomato.live.payment;
 
 import com.tomato.live.common.ApiException;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Validator;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -26,6 +29,9 @@ class PaymentController {
     }
 
     @PostMapping(path = "/api/payments/webhook", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = PaymentEvent.class))))
     Receipt webhook(@RequestHeader("X-Signature") String header, @RequestBody byte[] rawBody) {
         signature.verify(header, rawBody);
         payments.accept(readEvent(rawBody));
