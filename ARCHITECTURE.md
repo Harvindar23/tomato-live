@@ -32,4 +32,4 @@ The support endpoint checks ownership before sending the question to the optiona
 
 ## Verification
 
-GitHub Actions runs Maven verification against PostGIS and starts the Compose stack to exercise health and documentation over HTTP. Later phases will add concurrent acceptance tests and a moving-rider simulator.
+GitHub Actions runs Maven verification against PostGIS and starts the Compose stack for HTTP smoke tests. The integration suite covers concurrent idempotency retries, parallel dispatch workers, competing accepts, late accepts, webhook replay, ownership, and SSE updates. The simulator exercises payment, rider pings, dispatch, acceptance, pickup, and delivery in one workload.

@@ -4,7 +4,7 @@
 
 A Java 25 backend for restaurant order dispatch and live rider tracking.
 
-**Phase 8** adds grounded order support to dispatch and live tracking. See [architecture](ARCHITECTURE.md).
+Tomato Live handles actor provisioning, orders, signed payments, dispatch, live tracking, and grounded order support. See [architecture](ARCHITECTURE.md).
 
 ## Run locally with Docker Compose
 
@@ -105,3 +105,15 @@ Each connection starts with the current snapshot. Subsequent events carry new po
 Send `POST /api/support/ask` with the owning customer's token and a body such as `{"order_id":"<order UUID>","question":"Why is my order late?"}`.
 
 The response includes an answer, current status, any available ETA, a delay reason for operational reporting, and the tool used. Gemini may select `get_order_status` or `get_delay_reason` when configured. The provider receives the question text. The server executes the selected tool for the authorized order and formats the answer from database facts. Without a key or on provider failure, the server selects the tool locally and returns the same response shape.
+
+## Run the simulator
+
+Start the API with evaluator mode on. Export the same sandbox webhook secret in the simulator's shell. Python 3 and the Python standard library are sufficient.
+
+```sh
+python simulator/dispatch.py --url http://127.0.0.1:8080 --orders 300 --riders 100 --duration 120
+```
+
+The default workload is 200 orders and 100 riders. The simulator creates synthetic orders and actors in the target database, pings moving rider positions, and completes deliveries to release slots. It exits nonzero if it observes an assignment invariant violation or if orders remain undelivered after the drain window. Reported latency includes rider offer polling and acceptance. Use an isolated database for the run.
+
+One local run submitted 300 orders over 120 seconds with 100 moving riders. All 300 were delivered, with zero observed duplicate assignments or capacity violations. Ready-to-accept latency was 0.636 seconds at p50 and 0.785 seconds at p95. This measures the loopback setup with PostgreSQL 18.6 and PostGIS 3.7.0.
