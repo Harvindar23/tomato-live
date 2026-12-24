@@ -20,6 +20,12 @@ Acceptance and timeout take the order lock before changing an offer. Acceptance 
 
 One PostgreSQL instance keeps order state and capacity reservations in the same transaction. The trade-off is that location updates compete with dispatch for database resources. Measure location write throughput and dispatch latency together before introducing a separate location store.
 
+## Live tracking
+
+SSE sends a snapshot as soon as the owning customer connects. Once a second the gateway reads changed state for subscribed orders using one batched query and emits only snapshots that differ from the last update. Each application instance keeps its own connections and reads committed data. Clients recover from a disconnect by reconnecting for the latest snapshot.
+
+The ETA uses two legs before pickup and one after pickup. A geographic distance multiplier and nominal rider speed approximate road travel. Delivery resolves the estimate to zero, and a stale rider position clears the estimate. The estimate excludes traffic and turn-by-turn routing.
+
 ## Verification
 
 GitHub Actions runs Maven verification against PostGIS and starts the Compose stack to exercise health and documentation over HTTP. Later phases will add concurrent acceptance tests and a moving-rider simulator.

@@ -4,7 +4,7 @@
 
 A Java 25 backend for restaurant order dispatch and live rider tracking.
 
-**Phase 6** adds asynchronous rider dispatch with expiring offers, capacity reservations, and acceptance. See [architecture](ARCHITECTURE.md).
+**Phase 7** adds live order tracking and an estimated arrival time to the dispatch API. See [architecture](ARCHITECTURE.md).
 
 ## Run locally with Docker Compose
 
@@ -86,3 +86,14 @@ When an order reaches `READY`, the worker searches within 5 km of the restaurant
 - `GET /api/riders/{id}/offers` returns currently actionable `offer_id` and `order_id` pairs for the authenticated rider.
 - `POST /api/riders/{id}/offers/{offerId}/accept` confirms the assignment. The order remains `READY` until pickup. A late or already accepted offer returns `409`.
 - If an offer expires, the worker releases the slot and tries the next eligible rider. Orders without an available rider stay queued.
+
+## Live tracking
+
+Connect to `GET /api/orders/{id}/track` with the owning customer's bearer token and `Accept: text/event-stream`. Use an SSE client that can set the Authorization header.
+
+```text
+event: tracking
+data: {"order_id":"<order UUID>","status":"PICKED_UP","rider_id":"<rider UUID>","rider":{"lat":28.61,"lng":77.21},"eta_seconds":360}
+```
+
+Each connection starts with the current snapshot. Subsequent events carry new positions or statuses, and a heartbeat is sent during idle periods. Reconnect for a fresh snapshot. ETA uses geographic distance with a road-distance adjustment and a nominal speed of 25 km/h. It is absent when a current rider location is unavailable.

@@ -9,10 +9,12 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.Iterator;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -186,6 +188,44 @@ class OrderTest {
         assertThat(offersForRider(1).size()).isZero();
         assertThat(database.queryForObject("SELECT used_slots FROM actors WHERE id = ?", Integer.class,
                 actorId("riders", 1))).isZero();
+    }
+
+    @Test
+    void streamsAuthorizedSnapshotsWithUpdatedLocationAndEta() throws Exception {
+        ping(0, 0.003);
+        UUID order = makeReady();
+        drainDueJobs();
+        UUID offer = UUID.fromString(offersForRider(0).get(0).get("offer_id").asString());
+        assertThat(send(acceptRequest(0, offer)).statusCode()).isEqualTo(200);
+        assertThat(transition(order, token("riders", 0), "PICKED_UP").statusCode()).isEqualTo(200);
+
+        String path = "/api/orders/" + order + "/track";
+        assertThat(send(request(path, token("customers", 1)).GET().build()).statusCode()).isEqualTo(403);
+        var open = request(path, token("customers", 0)).header("Accept", "text/event-stream").GET().build();
+        var response = http.sendAsync(open, HttpResponse.BodyHandlers.ofLines()).get(10, TimeUnit.SECONDS);
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Content-Type").orElseThrow()).startsWith("text/event-stream");
+        try (var lines = response.body()) {
+            var events = lines.filter(line -> line.startsWith("data:")).iterator();
+            var initial = readEvent(events);
+            assertThat(initial.get("status").asString()).isEqualTo("PICKED_UP");
+            assertThat(initial.get("rider").get("lat").asDouble()).isEqualTo(restaurantLat + 0.003);
+            assertThat(initial.get("eta_seconds").asLong()).isPositive();
+
+            ping(0, 0.006);
+            var updated = readEvent(events);
+            assertThat(updated.get("rider").get("lat").asDouble()).isEqualTo(restaurantLat + 0.006);
+            assertThat(updated.get("eta_seconds").asLong()).isPositive();
+            assertThat(transition(order, token("riders", 0), "DELIVERED").statusCode()).isEqualTo(200);
+            var delivered = readEvent(events);
+            assertThat(delivered.get("status").asString()).isEqualTo("DELIVERED");
+            assertThat(delivered.get("eta_seconds").asLong()).isZero();
+        }
+    }
+
+    private JsonNode readEvent(Iterator<String> events) throws Exception {
+        return CompletableFuture.supplyAsync(() -> json.readTree(events.next().substring("data:".length())))
+                .get(10, TimeUnit.SECONDS);
     }
 
     private UUID makeReady() throws Exception {
