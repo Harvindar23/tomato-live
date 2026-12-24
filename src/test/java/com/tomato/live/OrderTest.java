@@ -1,5 +1,6 @@
 package com.tomato.live;
 
+import com.tomato.live.dispatch.DispatchWorker;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -11,6 +12,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.IntStream;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -26,26 +28,34 @@ import tools.jackson.databind.ObjectMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"tomato.eval.enabled=true", "TOMATO_PAYMENT_WEBHOOK_SECRET=local-webhook-test-only"})
+        properties = {"tomato.eval.enabled=true", "TOMATO_PAYMENT_WEBHOOK_SECRET=local-webhook-test-only",
+                "tomato.dispatch.enabled=false"})
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class OrderTest {
     private final HttpClient http = HttpClient.newHttpClient();
     private final JdbcTemplate database;
     private final ObjectMapper json;
+    private final DispatchWorker worker;
     private final String baseUrl;
     private JsonNode actors;
+    private double restaurantLat;
+    private double restaurantLng;
 
-    OrderTest(JdbcTemplate database, ObjectMapper json, @LocalServerPort int port) {
+    OrderTest(JdbcTemplate database, ObjectMapper json, DispatchWorker worker, @LocalServerPort int port) {
         this.database = database;
         this.json = json;
+        this.worker = worker;
         this.baseUrl = "http://127.0.0.1:" + port;
     }
 
     @BeforeEach
     void createActors() throws Exception {
+        var random = ThreadLocalRandom.current();
+        restaurantLat = random.nextDouble(-65, 65);
+        restaurantLng = random.nextDouble(-140, 140);
         var response = http.send(request("/api/eval/actors", null).POST(HttpRequest.BodyPublishers.ofString("""
-                {"riders":1,"restaurants":2,"customers":2,"near":{"lat":28.6,"lng":77.2},"rider_capacity":2}
-                """)).build(), HttpResponse.BodyHandlers.ofString());
+                {"riders":2,"restaurants":2,"customers":2,"near":{"lat":%s,"lng":%s},"rider_capacity":2}
+                """.formatted(restaurantLat, restaurantLng))).build(), HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
         actors = json.readTree(response.body());
     }
@@ -99,6 +109,7 @@ class OrderTest {
         assertThat(transition(id, restaurant, "READY").statusCode()).isEqualTo(200);
         assertThat(transition(id, rider, "PICKED_UP").statusCode()).isEqualTo(403);
         database.update("UPDATE orders SET rider_id = ? WHERE id = ?", actorId("riders", 0), id);
+        database.update("UPDATE actors SET used_slots = 1 WHERE id = ?", actorId("riders", 0));
         assertThat(transition(id, rider, "DELIVERED").statusCode()).isEqualTo(409);
         assertThat(transition(id, rider, "PICKED_UP").statusCode()).isEqualTo(200);
         assertThat(transition(id, rider, "DELIVERED").body()).contains("DELIVERED");
@@ -121,6 +132,94 @@ class OrderTest {
         assertThat(send(paymentRequest(valid, signature)).body()).contains("DUPLICATE_PAYMENT_EVENT");
         assertThat(database.queryForObject("SELECT count(*) FROM payment_events WHERE order_id = ?", Integer.class, order))
                 .isEqualTo(1);
+    }
+
+    @Test
+    void reservesCapacityAcrossParallelWorkersAndAcceptsOnlyOnce() throws Exception {
+        ping(0, 0);
+        var orderIds = List.of(makeReady(), makeReady(), makeReady());
+        var jobs = IntStream.range(0, 6).mapToObj(i -> CompletableFuture.supplyAsync(worker::processOne)).toList();
+        jobs.forEach(CompletableFuture::join);
+        for (UUID id : orderIds) {
+            database.update("""
+                    UPDATE dispatch_jobs SET due_at = now() WHERE order_id = ?
+                    AND NOT EXISTS (SELECT 1 FROM rider_offers WHERE order_id = ? AND status = 'PENDING')
+                    """, id, id);
+        }
+        drainDueJobs();
+
+        var offers = offersForRider(0);
+        assertThat(offers.size()).isEqualTo(2);
+        UUID offerId = UUID.fromString(offers.get(0).get("offer_id").asString());
+        UUID orderId = UUID.fromString(offers.get(0).get("order_id").asString());
+        assertThat(orderIds).contains(orderId);
+        var attempts = IntStream.range(0, 8)
+                .mapToObj(i -> http.sendAsync(acceptRequest(0, offerId), HttpResponse.BodyHandlers.discarding()))
+                .toList();
+        assertThat(attempts.stream().map(attempt -> attempt.join().statusCode()).toList())
+                .containsOnly(200, 409).filteredOn(code -> code == 200).hasSize(1);
+        assertThat(database.queryForObject("SELECT rider_id FROM orders WHERE id = ?", UUID.class, orderId))
+                .isEqualTo(actorId("riders", 0));
+        assertThat(database.queryForObject("SELECT used_slots FROM actors WHERE id = ?", Integer.class,
+                actorId("riders", 0))).isEqualTo(2);
+    }
+
+    @Test
+    void rejectsLateAcceptanceBeforeCleanupAndOffersToNextRider() throws Exception {
+        ping(0, 0);
+        ping(1, 0.002);
+        UUID order = makeReady();
+        drainDueJobs();
+        var first = offersForRider(0);
+        assertThat(first.size()).isEqualTo(1);
+        UUID offer = UUID.fromString(first.get(0).get("offer_id").asString());
+        database.update("UPDATE rider_offers SET expires_at = now() - interval '1 second' WHERE id = ?", offer);
+        assertThat(send(acceptRequest(0, offer)).statusCode()).isEqualTo(409);
+        database.update("UPDATE dispatch_jobs SET due_at = now() WHERE order_id = ?", order);
+        drainDueJobs();
+        var second = offersForRider(1);
+        assertThat(second.get(0).get("order_id").asString()).isEqualTo(order.toString());
+        assertThat(database.queryForObject("SELECT used_slots FROM actors WHERE id = ?", Integer.class,
+                actorId("riders", 0))).isZero();
+
+        assertThat(transition(order, token("restaurants", 0), "CANCELLED").statusCode()).isEqualTo(200);
+        assertThat(offersForRider(1).size()).isZero();
+        assertThat(database.queryForObject("SELECT used_slots FROM actors WHERE id = ?", Integer.class,
+                actorId("riders", 1))).isZero();
+    }
+
+    private UUID makeReady() throws Exception {
+        UUID id = orderId(send(createRequest(UUID.randomUUID().toString(), "349.00", 0)));
+        String event = paymentBody(UUID.randomUUID(), id, "349");
+        assertThat(send(paymentRequest(event, sign(event, Instant.now()))).statusCode()).isEqualTo(200);
+        assertThat(transition(id, token("restaurants", 0), "ACCEPTED").statusCode()).isEqualTo(200);
+        assertThat(transition(id, token("restaurants", 0), "READY").statusCode()).isEqualTo(200);
+        return id;
+    }
+
+    private void drainDueJobs() {
+        for (int i = 0; i < 30; i++) {
+            if (!worker.processOne()) {
+                return;
+            }
+        }
+    }
+
+    private void ping(int rider, double offset) throws Exception {
+        String body = "{\"lat\":" + (restaurantLat + offset) + ",\"lng\":" + restaurantLng + "}";
+        var request = request("/api/riders/" + actorId("riders", rider) + "/location", token("riders", rider))
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build();
+        assertThat(send(request).statusCode()).isEqualTo(204);
+    }
+
+    private JsonNode offersForRider(int rider) throws Exception {
+        var request = request("/api/riders/" + actorId("riders", rider) + "/offers", token("riders", rider)).GET();
+        return json.readTree(send(request.build()).body()).get("offers");
+    }
+
+    private HttpRequest acceptRequest(int rider, UUID offer) {
+        String path = "/api/riders/" + actorId("riders", rider) + "/offers/" + offer + "/accept";
+        return request(path, token("riders", rider)).POST(HttpRequest.BodyPublishers.noBody()).build();
     }
 
     private String paymentBody(UUID event, UUID order, String amount) {

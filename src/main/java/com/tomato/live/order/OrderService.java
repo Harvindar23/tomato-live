@@ -4,6 +4,7 @@ import com.tomato.live.auth.ActorIdentity;
 import com.tomato.live.auth.ActorRepository;
 import com.tomato.live.auth.ActorRole;
 import com.tomato.live.common.ApiException;
+import com.tomato.live.dispatch.DispatchLifecycle;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -13,10 +14,12 @@ import org.springframework.transaction.annotation.Transactional;
 class OrderService {
     private final OrderRepository orders;
     private final ActorRepository actors;
+    private final DispatchLifecycle dispatch;
 
-    OrderService(OrderRepository orders, ActorRepository actors) {
+    OrderService(OrderRepository orders, ActorRepository actors, DispatchLifecycle dispatch) {
         this.orders = orders;
         this.actors = actors;
+        this.dispatch = dispatch;
     }
 
     @Transactional
@@ -45,7 +48,16 @@ class OrderService {
         OrderPolicy.validateTransition(order, actor, next);
         Order updated = orders.setStatus(orderId, next);
         orders.appendStatus(orderId, next, actor.id());
+        updateDispatch(updated);
         return OrderResponse.from(updated);
+    }
+
+    private void updateDispatch(Order order) {
+        switch (order.status()) {
+            case READY -> dispatch.requestAssignment(order.id());
+            case CANCELLED, DELIVERED -> dispatch.releaseOrder(order.id(), order.riderId());
+            default -> { }
+        }
     }
 
     private void requireRegisteredActor(ActorIdentity actor) {

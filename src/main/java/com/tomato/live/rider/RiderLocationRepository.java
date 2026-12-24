@@ -31,8 +31,10 @@ public class RiderLocationRepository {
         return jdbc.sql("""
                 SELECT rider_id
                 FROM rider_locations
+                JOIN actors ON actors.id = rider_id
                 CROSS JOIN (SELECT ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography AS pickup) point
                 WHERE last_seen_at > statement_timestamp() - INTERVAL '60 seconds'
+                  AND actors.used_slots < actors.capacity
                   AND ST_DWithin(position, pickup, :radius)
                 ORDER BY ST_Distance(position, pickup), rider_id
                 """)

@@ -10,11 +10,13 @@ The evaluator endpoint is enabled by configuration and creates synthetic actors 
 
 Order creation relies on a unique constraint on customer ID and idempotency key. If two requests arrive together, PostgreSQL allows one insert. The other request reads the committed row and compares its original order inputs. An order change locks the row before validating the transition. That prevents two concurrent requests from applying transitions based on the same stale status. The change and its history entry commit together.
 
-## Planned dispatch boundary
+## Dispatch boundary
 
-The order transaction will persist both the READY transition and a dispatch job. An independent worker will claim jobs with row locks. This keeps dispatch off the HTTP path and closes the failure window between saving an order and publishing its job.
+The order transaction persists the READY transition and a dispatch job together. A scheduled worker claims due jobs with `FOR UPDATE SKIP LOCKED`. A crashed worker's transaction rolls back and releases the job lock. There is one job per order, and it carries the time at which the worker may act again.
 
-The worker will query recent rider locations with a spatial index, reserve capacity atomically and create a time-limited offer in one transaction. Acceptance must check the database clock after locking the offer. A delayed cleanup worker must never extend the acceptance window.
+The worker locks the order, finds nearby online riders with spare slots, then reserves capacity and creates an offer in one transaction. A database check constrains the rider's occupied slots to their capacity, and a partial unique index constrains live offers to one per order. Offers reserve capacity immediately. Acceptance converts the reservation into an assignment without changing the occupied count. Delivery, cancellation, and expiry release the slot.
+
+Acceptance and timeout take the order lock before changing an offer. Acceptance checks expiration against the database clock at the update, so delayed cleanup cannot extend the 30-second window. Slot reservation skips riders whose rows another transaction has locked. Under contention the worker may briefly choose the next nearest eligible rider or retry. Capacity enforcement applies across worker processes.
 
 One PostgreSQL instance keeps order state and capacity reservations in the same transaction. The trade-off is that location updates compete with dispatch for database resources. Measure location write throughput and dispatch latency together before introducing a separate location store.
 

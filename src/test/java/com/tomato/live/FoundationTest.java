@@ -12,7 +12,8 @@ import org.springframework.test.context.TestConstructor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "tomato.eval.enabled=false")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {"tomato.eval.enabled=false", "tomato.dispatch.enabled=false"})
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class FoundationTest {
     private final HttpClient client = HttpClient.newBuilder()

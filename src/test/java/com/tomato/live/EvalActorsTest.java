@@ -24,7 +24,8 @@ import tools.jackson.databind.JsonNode;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "tomato.eval.enabled=true")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {"tomato.eval.enabled=true", "tomato.dispatch.enabled=false"})
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class EvalActorsTest {
     private static final String REQUEST = """
@@ -62,7 +63,7 @@ class EvalActorsTest {
                 .isEqualTo(2);
         String riderToken = rider.get("token").asString();
         String path = "/api/riders/" + riderId + "/offers";
-        assertThat(status(path, riderToken)).isEqualTo(404);
+        assertThat(status(path, riderToken)).isEqualTo(200);
         assertThat(status("/api/riders/" + customer.get("id").asString() + "/offers", riderToken)).isEqualTo(403);
         assertThat(status(path, customer.get("token").asString())).isEqualTo(403);
         assertThat(status(path, restaurant.get("token").asString())).isEqualTo(403);

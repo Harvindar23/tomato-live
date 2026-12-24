@@ -4,7 +4,7 @@
 
 A Java 25 backend for restaurant order dispatch and live rider tracking.
 
-**Phase 5** supports actor provisioning, orders, signed payment webhooks, and rider location updates. Dispatch and tracking are planned. See [architecture](ARCHITECTURE.md).
+**Phase 6** adds asynchronous rider dispatch with expiring offers, capacity reservations, and acceptance. See [architecture](ARCHITECTURE.md).
 
 ## Run locally with Docker Compose
 
@@ -78,3 +78,11 @@ A matching payment returns `200` and unlocks restaurant acceptance. Signatures o
 ## Rider locations
 
 Send `POST /api/riders/{id}/location` with that rider's token and a body such as `{"lat":28.61,"lng":77.21}`. Send a ping every five seconds. The API returns `204` after accepting a valid ping. Location search excludes riders who have gone 60 seconds without a ping.
+
+## Dispatch
+
+When an order reaches `READY`, the worker searches within 5 km of the restaurant by default. An offer holds one slot for up to 30 seconds. Each order consumes one slot until it is delivered or cancelled.
+
+- `GET /api/riders/{id}/offers` returns currently actionable `offer_id` and `order_id` pairs for the authenticated rider.
+- `POST /api/riders/{id}/offers/{offerId}/accept` confirms the assignment. The order remains `READY` until pickup. A late or already accepted offer returns `409`.
+- If an offer expires, the worker releases the slot and tries the next eligible rider. Orders without an available rider stay queued.
