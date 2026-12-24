@@ -39,7 +39,7 @@ class SecurityConfiguration {
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/", "/docs", "/swagger-ui/**",
                                 "/v3/api-docs", "/v3/api-docs/**", "/actuator/health").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/eval/actors").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/eval/actors", "/api/payments/webhook").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers(PathPatternRequestMatcher.withDefaults().matcher("/api/riders/{id}/**"))
                         .access((authentication, context) -> new AuthorizationDecision(

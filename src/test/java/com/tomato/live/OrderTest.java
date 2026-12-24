@@ -4,11 +4,16 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.IntStream;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -20,7 +25,8 @@ import tools.jackson.databind.ObjectMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "tomato.eval.enabled=true")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {"tomato.eval.enabled=true", "TOMATO_PAYMENT_WEBHOOK_SECRET=local-webhook-test-only"})
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class OrderTest {
     private final HttpClient http = HttpClient.newHttpClient();
@@ -86,7 +92,8 @@ class OrderTest {
         assertThat(transition(id, token("restaurants", 1), "ACCEPTED").statusCode()).isEqualTo(403);
         assertThat(transition(id, restaurant, "READY").body()).contains("INVALID_TRANSITION");
         assertThat(transition(id, restaurant, "ACCEPTED").body()).contains("PAYMENT_REQUIRED");
-        database.update("UPDATE orders SET paid_at = CURRENT_TIMESTAMP WHERE id = ?", id);
+        String payment = paymentBody(UUID.randomUUID(), id, "349.00");
+        assertThat(send(paymentRequest(payment, sign(payment, Instant.now()))).statusCode()).isEqualTo(200);
         assertThat(transition(id, restaurant, "ACCEPTED").statusCode()).isEqualTo(200);
         assertThat(transition(id, token("customers", 0), "CANCELLED").statusCode()).isEqualTo(409);
         assertThat(transition(id, restaurant, "READY").statusCode()).isEqualTo(200);
@@ -96,6 +103,43 @@ class OrderTest {
         assertThat(transition(id, rider, "PICKED_UP").statusCode()).isEqualTo(200);
         assertThat(transition(id, rider, "DELIVERED").body()).contains("DELIVERED");
         assertThat(transition(id, restaurant, "CANCELLED").statusCode()).isEqualTo(409);
+    }
+
+    @Test
+    void rejectsTamperedStaleAndReplayedPayments() throws Exception {
+        UUID order = orderId(send(createRequest(UUID.randomUUID().toString(), "349.00", 0)));
+        UUID event = UUID.randomUUID();
+        String valid = paymentBody(event, order, "349");
+        String wrongAmount = paymentBody(event, order, "350");
+        String signature = sign(valid, Instant.now());
+        assertThat(send(paymentRequest(wrongAmount, signature)).statusCode()).isEqualTo(401);
+        assertThat(send(paymentRequest(valid, sign(valid, Instant.now().minusSeconds(301)))).statusCode()).isEqualTo(401);
+        assertThat(send(paymentRequest(wrongAmount, sign(wrongAmount, Instant.now()))).body())
+                .contains("PAYMENT_AMOUNT_MISMATCH");
+        assertThat(transition(order, token("restaurants", 0), "ACCEPTED").body()).contains("PAYMENT_REQUIRED");
+        assertThat(send(paymentRequest(valid, signature)).statusCode()).isEqualTo(200);
+        assertThat(send(paymentRequest(valid, signature)).body()).contains("DUPLICATE_PAYMENT_EVENT");
+        assertThat(database.queryForObject("SELECT count(*) FROM payment_events WHERE order_id = ?", Integer.class, order))
+                .isEqualTo(1);
+    }
+
+    private String paymentBody(UUID event, UUID order, String amount) {
+        return """
+                {"id":"%s","type":"payment.succeeded","data":{"order_id":"%s","amount":%s}}
+                """.formatted(event, order, amount);
+    }
+
+    private String sign(String body, Instant timestamp) throws Exception {
+        var mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec("local-webhook-test-only".getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        long seconds = timestamp.getEpochSecond();
+        byte[] digest = mac.doFinal((seconds + "." + body).getBytes(StandardCharsets.UTF_8));
+        return "t=" + seconds + ",v1=" + HexFormat.of().formatHex(digest);
+    }
+
+    private HttpRequest paymentRequest(String body, String signature) {
+        return request("/api/payments/webhook", null).header("X-Signature", signature)
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build();
     }
 
     private HttpRequest createRequest(String key, String total, int customerIndex) {

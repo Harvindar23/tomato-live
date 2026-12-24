@@ -4,7 +4,7 @@
 
 A Java 25 backend for restaurant order dispatch and live rider tracking.
 
-**Phase 3** supports actor provisioning, order creation, order reads, and status transitions. Payments, dispatch, and tracking are planned. See [architecture](ARCHITECTURE.md).
+**Phase 4** supports actor provisioning, orders, and signed payment webhooks. Dispatch and tracking are planned. See [architecture](ARCHITECTURE.md).
 
 ## Run locally with Docker Compose
 
@@ -34,6 +34,7 @@ Use JDK 25 and a dedicated PostgreSQL database with PostGIS installed. Have the 
 | `SPRING_DATASOURCE_PASSWORD` | Required |
 | `TOMATO_JWT_SECRET` | Required |
 | `TOMATO_EVAL_ENABLED` | `false` |
+| `TOMATO_PAYMENT_WEBHOOK_SECRET` | Required to verify payment webhooks |
 | `PORT` | 8080 |
 
 Set `JAVA_HOME` to JDK 25. Run `./mvnw verify` and then `./mvnw spring-boot:run`. On Windows use `.\mvnw.cmd`. The tests start a real HTTP server on a random port and apply Flyway migrations to the configured database. Use a disposable database for testing.
@@ -63,3 +64,13 @@ Send `POST /api/orders` with a customer token, a nonblank `Idempotency-Key` of u
 `total` is the quoted amount for the mock checkout, expressed in major currency units with up to two decimal places. The API returns `id`, `status`, `total`, `restaurant_id`, `rider_id`, and `payment_status`. An exact retry with the same key returns the original order ID and its current state. Changing the payload under the same customer's key returns `409`. Another customer may use the same key independently.
 
 Read the order with `GET /api/orders/{id}`. Change status with `POST /api/orders/{id}/status` using a body such as `{"status":"ACCEPTED"}`. The owning restaurant controls acceptance and readiness. Acceptance requires successful payment. The assigned rider controls pickup and delivery. The customer may cancel a placed order, and the restaurant or a registered admin may cancel before pickup.
+
+## Payment webhook
+
+Send `POST /api/payments/webhook` with `Content-Type: application/json` and `X-Signature: t=<unix seconds>,v1=<hex digest>`. Compute HMAC-SHA256 over the timestamp, a literal period and the exact request bytes using `TOMATO_PAYMENT_WEBHOOK_SECRET`. Use the secret supplied in the evaluator brief when deploying to the competition sandbox.
+
+```json
+{"id":"evt_1","type":"payment.succeeded","data":{"order_id":"<order UUID>","amount":349.00}}
+```
+
+A matching payment returns `200` and unlocks restaurant acceptance. Signatures outside a five-minute window return `401`. A processed event ID or a mismatched amount returns `409`. Rejected events cannot mark an order paid.
