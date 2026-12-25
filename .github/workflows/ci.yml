@@ -36,10 +36,16 @@ jobs:
           cache-dependency-path: ui/package-lock.json
       - name: Generate test signing secret
         run: |
-          echo "TOMATO_JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
-          echo "TOMATO_PAYMENT_WEBHOOK_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
-          echo "TOMATO_ADMIN_USERNAME=ci-admin" >> "$GITHUB_ENV"
-          echo "TOMATO_ADMIN_PASSWORD=$(openssl rand -hex 20)" >> "$GITHUB_ENV"
+          jwt=$(openssl rand -hex 32)
+          webhook=$(openssl rand -hex 32)
+          admin=$(openssl rand -hex 20)
+          printf '::add-mask::%s\n' "$jwt" "$webhook" "$admin"
+          {
+            printf 'TOMATO_JWT_SECRET=%s\n' "$jwt"
+            printf 'TOMATO_PAYMENT_WEBHOOK_SECRET=%s\n' "$webhook"
+            printf 'TOMATO_ADMIN_USERNAME=ci-admin\n'
+            printf 'TOMATO_ADMIN_PASSWORD=%s\n' "$admin"
+          } >> "$GITHUB_ENV"
       - run: ./mvnw -B -ntp verify
       - name: Install browser testing dependencies
         working-directory: ui
