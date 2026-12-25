@@ -9,10 +9,10 @@ import org.springframework.web.bind.annotation.RestController;
 class ServiceController {
     @GetMapping("/")
     Map<String, String> serviceInfo() {
-        return Map.of("service", "Tomato Live", "demo", "/demo/", "docs", "/docs", "health", "/actuator/health");
+        return Map.of("service", "Tomato Live", "app", "/app/", "demo", "/demo/", "docs", "/docs", "health", "/actuator/health");
     }
 
-    @GetMapping({"/demo", "/demo/"})
+    @GetMapping({"/demo", "/demo/", "/app", "/app/"})
     ModelAndView demo() {
         return new ModelAndView("forward:/demo/index.html");
     }

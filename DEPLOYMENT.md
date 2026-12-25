@@ -11,10 +11,15 @@ The Docker image serves HTTP on port 8080 or the host's `PORT` value. Deploy it 
 | `TOMATO_JWT_SECRET` | A dedicated secret with at least 32 bytes |
 | `TOMATO_PAYMENT_WEBHOOK_SECRET` | The mock webhook secret specified in the evaluator brief |
 | `TOMATO_EVAL_ENABLED` | `true` on the evaluation deployment |
+| `TOMATO_DEMO_ACCOUNTS_ENABLED` | `true` only where shared public test logins are wanted |
+| `TOMATO_WORKSPACE_MOCK_PAYMENTS_ENABLED` | `true` for test checkout in the account-based UI |
+| `TOMATO_ADMIN_USERNAME` and `TOMATO_ADMIN_PASSWORD` | Initial workspace admin. Store the password in the host's secret manager and remove these variables after provisioning |
 | `TOMATO_GEMINI_API_KEY` | Optional key for model-based function selection |
 | `TOMATO_GEMINI_MODEL` | A model available to that account with function calling enabled |
 
 Keep secrets in the host's secret manager. Use HTTPS at the public edge. Enable the evaluator hook only on a deployment with synthetic data, since the hook issues tokens without a prior login. The competition's webhook secret is for its test checkout only.
+
+The same account workspaces are served at `/app/` and `/demo/`. The demo page lists the shared test logins. Keep the demo account flag and mock checkout flag off for real operations. The project does not include a real payment-provider integration.
 
 The reverse proxy must stream `text/event-stream` responses. Disable buffering for the tracking route and allow connections to stay open beyond the 15-second heartbeat interval.
 

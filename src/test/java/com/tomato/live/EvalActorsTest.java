@@ -1,6 +1,7 @@
 package com.tomato.live;
 
 import com.tomato.live.auth.JwtTokens;
+import com.tomato.live.auth.ActorRealm;
 import com.tomato.live.rider.RiderLocationRepository;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -105,7 +106,7 @@ class EvalActorsTest {
         database.update("UPDATE rider_locations SET last_seen_at = now() - interval '60 seconds' WHERE rider_id = ?", stale);
         assertThat(database.queryForObject("SELECT count(*) FROM rider_locations WHERE rider_id = ?", Integer.class,
                 nearest)).isEqualTo(1);
-        assertThat(locations.nearestOnlineRiders(28.6, 77.2, 3000))
+        assertThat(locations.nearestOnlineRiders(28.6, 77.2, 3000, ActorRealm.EVAL))
                 .containsSubsequence(nearest, next).doesNotContain(stale, far);
     }
 

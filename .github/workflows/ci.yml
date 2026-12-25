@@ -38,6 +38,8 @@ jobs:
         run: |
           echo "TOMATO_JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
           echo "TOMATO_PAYMENT_WEBHOOK_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "TOMATO_ADMIN_USERNAME=ci-admin" >> "$GITHUB_ENV"
+          echo "TOMATO_ADMIN_PASSWORD=$(openssl rand -hex 20)" >> "$GITHUB_ENV"
       - run: ./mvnw -B -ntp verify
       - name: Install browser testing dependencies
         working-directory: ui
@@ -48,6 +50,8 @@ jobs:
         env:
           DB_PASSWORD: ci_only
           TOMATO_EVAL_ENABLED: 'true'
+          TOMATO_DEMO_ACCOUNTS_ENABLED: 'true'
+          TOMATO_WORKSPACE_MOCK_PAYMENTS_ENABLED: 'true'
         run: |
           docker compose up -d --build
           curl -fsSL --retry 20 --retry-all-errors --retry-delay 2 http://127.0.0.1:8080/actuator/health | grep -q '"UP"'

@@ -14,6 +14,8 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.crypto.factory.PasswordEncoderFactories;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
@@ -30,6 +32,11 @@ class SecurityConfiguration {
     }
 
     @Bean
+    PasswordEncoder passwordEncoder() {
+        return PasswordEncoderFactories.createDelegatingPasswordEncoder();
+    }
+
+    @Bean
     SecurityFilterChain apiSecurity(HttpSecurity http) {
         return http
                 .csrf(AbstractHttpConfigurer::disable)
@@ -37,9 +44,10 @@ class SecurityConfiguration {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        .requestMatchers(HttpMethod.GET, "/", "/demo", "/demo/**", "/docs", "/swagger-ui/**",
+                        .requestMatchers(HttpMethod.GET, "/", "/demo", "/demo/**", "/app", "/app/", "/docs", "/swagger-ui/**",
                                 "/v3/api-docs", "/v3/api-docs/**", "/actuator/health").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/eval/actors", "/api/payments/webhook").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/eval/actors", "/api/payments/webhook",
+                                "/api/auth/login", "/api/auth/register").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers(PathPatternRequestMatcher.withDefaults().matcher("/api/riders/{id}/**"))
                         .access((authentication, context) -> new AuthorizationDecision(

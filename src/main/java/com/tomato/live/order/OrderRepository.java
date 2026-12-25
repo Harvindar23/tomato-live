@@ -1,9 +1,11 @@
 package com.tomato.live.order;
 
+import com.tomato.live.auth.ActorIdentity;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -46,6 +48,18 @@ class OrderRepository {
     Optional<Order> findById(UUID id) {
         return jdbc.sql("SELECT " + COLUMNS + " FROM orders WHERE id = :id")
                 .param("id", id).query(this::readOrder).optional();
+    }
+
+    List<Order> list(ActorIdentity actor) {
+        String filter = switch (actor.role()) {
+            case CUSTOMER -> "customer_id = :actor";
+            case RESTAURANT -> "restaurant_id = :actor";
+            case RIDER -> "rider_id = :actor";
+            case ADMIN -> "customer_id IN (SELECT id FROM actors WHERE realm = (SELECT realm FROM actors WHERE id = :actor))";
+        };
+        return jdbc.sql("SELECT " + COLUMNS + " FROM orders WHERE " + filter + """
+                 ORDER BY (status IN ('DELIVERED', 'CANCELLED')), created_at DESC, id LIMIT 100
+                """).param("actor", actor.id()).query(this::readOrder).list();
     }
 
     Optional<Order> lockById(UUID id) {

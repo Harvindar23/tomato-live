@@ -22,6 +22,10 @@ public class JwtTokens {
     }
 
     public String issue(UUID actorId, ActorRole role) {
+        return issue(actorId, role, ActorRealm.EVAL);
+    }
+
+    String issue(UUID actorId, ActorRole role, ActorRealm realm) {
         Instant now = Instant.now();
         var claims = JwtClaimsSet.builder()
                 .issuer(ISSUER)
@@ -29,6 +33,7 @@ public class JwtTokens {
                 .issuedAt(now)
                 .expiresAt(now.plus(LIFETIME))
                 .claim("roles", List.of(role.name()))
+                .claim("realm", realm.name())
                 .build();
         return encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
                 .getTokenValue();

@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.util.UUID;
+import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,6 +26,11 @@ class OrderController {
 
     OrderController(OrderService orders) {
         this.orders = orders;
+    }
+
+    @GetMapping
+    List<OrderResponse> list(JwtAuthenticationToken token) {
+        return orders.list(ActorIdentity.from(token));
     }
 
     @PostMapping

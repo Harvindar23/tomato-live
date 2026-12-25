@@ -6,6 +6,7 @@ import com.tomato.live.auth.ActorRole;
 import com.tomato.live.common.ApiException;
 import com.tomato.live.dispatch.DispatchLifecycle;
 import java.util.UUID;
+import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,7 +27,7 @@ class OrderService {
     public OrderResponse create(ActorIdentity customer, String key, OrderRequests.Create request) {
         OrderPolicy.requireCustomer(customer);
         requireRegisteredActor(customer);
-        if (!actors.exists(request.restaurantId(), ActorRole.RESTAURANT)) {
+        if (!actors.isRestaurantFor(request.restaurantId(), customer.id())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_RESTAURANT", "Restaurant does not exist.");
         }
         Order order = orders.insert(customer.id(), key, request)
@@ -37,19 +38,32 @@ class OrderService {
 
     public OrderResponse get(UUID orderId, ActorIdentity actor) {
         Order order = orders.findById(orderId).orElseThrow(OrderService::notFound);
+        requireSameRealm(order, actor);
         OrderPolicy.requireReadAccess(order, actor);
         return OrderResponse.from(order);
+    }
+
+    public List<OrderResponse> list(ActorIdentity actor) {
+        requireRegisteredActor(actor);
+        return orders.list(actor).stream().map(OrderResponse::from).toList();
     }
 
     @Transactional
     public OrderResponse transition(UUID orderId, ActorIdentity actor, OrderStatus next) {
         requireRegisteredActor(actor);
         Order order = orders.lockById(orderId).orElseThrow(OrderService::notFound);
+        requireSameRealm(order, actor);
         OrderPolicy.validateTransition(order, actor, next);
         Order updated = orders.setStatus(orderId, next);
         orders.appendStatus(orderId, next, actor.id());
         updateDispatch(updated);
         return OrderResponse.from(updated);
+    }
+
+    private void requireSameRealm(Order order, ActorIdentity actor) {
+        if (actor.role() == ActorRole.ADMIN && !actors.realm(order.customerId()).equals(actors.realm(actor.id()))) {
+            throw notFound();
+        }
     }
 
     private void updateDispatch(Order order) {

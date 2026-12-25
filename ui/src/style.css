@@ -113,3 +113,29 @@ footer span:first-child { font-weight: 700; }
   .card { padding: 15px; }
 }
 @media (prefers-reduced-motion: reduce) { .pin.rider { transition: none; } }
+
+.login-grid { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(260px, .9fr); gap: 18px; align-items: start; max-width: 860px; }
+.login-card, .role-guide { padding: 22px; }
+.role-guide p, .panel-empty { margin-top: 12px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.role-guide dl { display: grid; gap: 10px; margin: 16px 0; }
+.role-guide dl div { padding: 10px 0; border-top: 1px solid var(--border); }
+.role-guide dt { font-size: 13px; font-weight: 800; margin-bottom: 4px; }
+.role-guide dd { color: var(--muted); font-size: 14px; margin: 0; }
+.role-form { display: grid; gap: 13px; margin-top: 18px; }
+.role-form label { display: grid; gap: 5px; color: var(--muted); font-size: 13px; font-weight: 700; min-width: 0; }
+.role-form input, .role-form select { width: 100%; padding: 10px; background: white; color: #242720; border: 1px solid #d8d3c9; border-radius: 8px; font: inherit; font-weight: 500; }
+.form-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.link-button { background: none; border: 0; padding: 0; margin-top: 15px; color: var(--accent); font-weight: 750; }
+.role-rows, .order-selector { list-style: none; padding: 0; margin: 12px 0 0; }
+.role-rows li { border-top: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 0; }
+.role-rows li p { color: var(--muted); font-size: 13px; margin-top: 4px; }
+.row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.order-selector li + li { margin-top: 7px; }
+.order-selector button { width: 100%; justify-content: space-between; }
+.order-selector button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.admin-card { max-width: 580px; }
+@media (max-width: 650px) {
+  .login-grid { grid-template-columns: minmax(0, 1fr); }
+  .role-rows li { align-items: flex-start; }
+  .top-end .docs { display: none; }
+}

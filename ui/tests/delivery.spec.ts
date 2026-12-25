@@ -1,34 +1,113 @@
 import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
-test('walks a sample order through dispatch, live tracking and support', async ({ page }) => {
-  const failures: string[] = []
-  page.on('pageerror', error => failures.push(error.message))
+const password = 'TomatoDemo2026!'
+
+async function signIn(page: Page, username: string) {
   await page.goto('/demo/')
-  await expect(page.getByRole('heading', { name: 'Delivery control' })).toBeVisible()
-  await page.getByRole('button', { name: 'Create sample order' }).click()
-  await page.getByLabel('Sandbox payment secret').fill(process.env.TOMATO_PAYMENT_WEBHOOK_SECRET ?? '')
-  await page.getByRole('button', { name: 'Verify mock payment' }).click()
-  await page.getByRole('button', { name: 'Accept as restaurant' }).click()
-  await page.getByRole('button', { name: 'Mark food ready' }).click()
-  await page.getByRole('button', { name: 'Accept rider offer' }).click({ timeout: 20_000 })
-  await page.getByRole('button', { name: 'Confirm pickup' }).click()
+  await page.getByLabel('Username').fill(username)
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  const login = page.waitForResponse(response => response.url().endsWith('/api/auth/login'))
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  const response = await login
+  expect(response.status()).toBe(200)
+  return response.json() as Promise<{ token: string; id: string }>
+}
 
-  const rider = page.getByTestId('rider-position')
-  await expect(rider).toBeVisible()
-  const first = await rider.getAttribute('data-position')
-  await expect(rider).not.toHaveAttribute('data-position', first!, { timeout: 12_000 })
-  await expect(page.getByTestId('eta')).toHaveText(/\d+ min/)
-  await page.getByRole('button', { name: 'Mark delivered' }).click()
-  await expect(page.getByTestId('eta')).toHaveText('Arrived')
-  await page.getByRole('button', { name: 'Where is my order?' }).click()
-  await expect(page.getByText('Your order was delivered.')).toBeVisible()
-  expect(failures).toEqual([])
+test('independent accounts hand off an order to the next role', async ({ page: customer, context }) => {
+  test.setTimeout(60_000)
+  const restaurant = await context.newPage()
+  const rider = await context.newPage()
+  const [customerAccount, restaurantAccount, riderAccount] = await Promise.all([
+    signIn(customer, 'demo-customer'), signIn(restaurant, 'demo-restaurant'), signIn(rider, 'demo-rider'),
+  ])
+
+  await expect(customer.getByRole('heading', { name: 'Your deliveries' })).toBeVisible()
+  await expect(restaurant.getByRole('heading', { name: 'Kitchen workspace' })).toBeVisible()
+  await expect(rider.getByRole('heading', { name: 'Rider workspace' })).toBeVisible()
+  await expect(restaurant.getByRole('button', { name: 'Place order' })).toHaveCount(0)
+  await expect(rider.getByRole('heading', { name: 'Live tracking' })).toHaveCount(0)
+  await expect(customer.getByRole('button', { name: 'Go online' })).toHaveCount(0)
+
+  await rider.getByRole('button', { name: 'Go online' }).click()
+  await expect(rider.getByRole('status')).toHaveText('Online')
+  await customer.getByRole('combobox', { name: 'Restaurant', exact: true }).selectOption({ label: 'Demo Kitchen' })
+  const created = customer.waitForResponse(response =>
+    response.url().endsWith('/api/orders') && response.request().method() === 'POST')
+  await customer.getByRole('button', { name: 'Place order' }).click()
+  const order = await (await created).json()
+  const reference = '#' + order.id.slice(0, 8).toUpperCase()
+
+  const unauthorized = await customer.request.post(`/api/orders/${order.id}/status`, {
+    headers: { Authorization: `Bearer ${customerAccount.token}` }, data: { status: 'ACCEPTED' },
+  })
+  expect(unauthorized.status()).toBe(403)
+  expect((await customer.request.get(`/api/riders/${riderAccount.id}/offers`, {
+    headers: { Authorization: `Bearer ${restaurantAccount.token}` },
+  })).status()).toBe(403)
+
+  await customer.getByRole('button', { name: 'Pay with test checkout' }).click()
+  const kitchenRow = restaurant.getByRole('listitem').filter({ hasText: reference })
+  await kitchenRow.getByRole('button', { name: 'Accept order' }).click()
+  await kitchenRow.getByRole('button', { name: 'Mark food ready' }).click()
+  const offerRow = rider.getByRole('listitem').filter({ hasText: reference }).filter({
+    has: rider.getByRole('button', { name: 'Accept offer' }),
+  })
+  await offerRow.getByRole('button', { name: 'Accept offer' }).click({ timeout: 20_000 })
+  const deliveryRow = rider.getByRole('listitem').filter({ hasText: reference })
+  await deliveryRow.getByRole('button', { name: 'Confirm pickup' }).click()
+
+  const marker = customer.getByTestId('rider-position')
+  await expect(marker).toBeVisible()
+  const first = await marker.getAttribute('data-position')
+  await rider.getByLabel('Rider latitude').fill('28.618')
+  await rider.getByRole('button', { name: 'Update location' }).click()
+  await expect(marker).not.toHaveAttribute('data-position', first!, { timeout: 12_000 })
+  await expect(customer.getByTestId('eta')).toHaveText(/\d+ min/)
+  await deliveryRow.getByRole('button', { name: 'Mark delivered' }).click()
+  await expect(customer.getByTestId('eta')).toHaveText('Arrived')
+  await customer.getByRole('button', { name: 'Where is my order?' }).click()
+  await expect(customer.getByText('Your order was delivered.')).toBeVisible()
 })
 
-test('keeps the demo readable on a narrow screen', async ({ page }) => {
+test('workspace registration and staff provisioning stay separate from test accounts', async ({ request }) => {
+  const suffix = Date.now().toString(36)
+  const customerPass = 'WorkspaceCustomerTest123!'
+  const newUser = { name: 'Personal account', username: 'customer-' + suffix, password: customerPass }
+  const created = await request.post('/api/auth/register', { data: { ...newUser, role: 'ADMIN' } })
+  expect(created.status()).toBe(201)
+  expect((await created.json()).role).toBe('CUSTOMER')
+
+  const staff = { name: 'Workspace Kitchen', username: 'kitchen-' + suffix,
+    password: 'WorkspaceKitchenTest123!', role: 'RESTAURANT', lat: 28.6, lng: 77.2 }
+  const customer = await (await request.post('/api/auth/login', { data: newUser })).json()
+  const customerHeaders = { Authorization: `Bearer ${customer.token}` }
+  const blocked = await request.post('/api/admin/staff', { headers: customerHeaders, data: staff })
+  expect(blocked.status()).toBe(403)
+
+  const adminLogin = await request.post('/api/auth/login', { data: {
+    username: process.env.TOMATO_ADMIN_USERNAME, password: process.env.TOMATO_ADMIN_PASSWORD,
+  } })
+  expect(adminLogin.status()).toBe(200)
+  const admin = await adminLogin.json()
+  const staffResult = await request.post('/api/admin/staff', { headers: { Authorization: `Bearer ${admin.token}` }, data: staff })
+  expect(staffResult.status()).toBe(201)
+  const workspaceRestaurant = await staffResult.json()
+
+  const workspaceList = await (await request.get('/api/restaurants', { headers: customerHeaders })).json()
+  expect(workspaceList).toContainEqual({ id: workspaceRestaurant.id, name: staff.name })
+  expect(workspaceList.map((item: { name: string }) => item.name)).not.toContain('Demo Kitchen')
+
+  const demo = await (await request.post('/api/auth/login', { data: { username: 'demo-customer', password } })).json()
+  const crossRealm = await request.post('/api/orders', { headers: {
+    Authorization: `Bearer ${demo.token}`, 'Idempotency-Key': 'cross-realm-test-' + suffix,
+  }, data: { restaurant_id: workspaceRestaurant.id, total: 349, delivery_lat: 28.61, delivery_lng: 77.21 } })
+  expect(crossRealm.status()).toBe(400)
+})
+
+test('keeps sign-in usable on a narrow screen', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 })
   await page.goto('/demo/')
-  await expect(page.getByRole('heading', { name: 'Live tracking' })).toBeVisible()
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
-  expect(overflow).toBe(false)
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false)
 })

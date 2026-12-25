@@ -24,5 +24,8 @@ springdoc:
     path: /docs
     disable-swagger-default-url: true
 tomato:
+  workspace:
+    demo-accounts: ${TOMATO_DEMO_ACCOUNTS_ENABLED:false}
+    mock-payments: ${TOMATO_WORKSPACE_MOCK_PAYMENTS_ENABLED:false}
   eval:
     enabled: ${TOMATO_EVAL_ENABLED:false}

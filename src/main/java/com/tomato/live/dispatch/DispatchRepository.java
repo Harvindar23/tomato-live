@@ -1,5 +1,6 @@
 package com.tomato.live.dispatch;
 
+import com.tomato.live.auth.ActorRealm;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -15,12 +16,13 @@ class DispatchRepository {
 
     DispatchOrder lockOrder(UUID order) {
         return jdbc.sql("""
-                SELECT o.status, o.rider_id, a.latitude, a.longitude
+                SELECT o.status, o.rider_id, a.latitude, a.longitude, a.realm
                 FROM orders o JOIN actors a ON a.id = o.restaurant_id
                 WHERE o.id = :id FOR UPDATE OF o
                 """)
                 .param("id", order).query((row, n) -> new DispatchOrder(row.getString("status"),
-                        row.getObject("rider_id", UUID.class), row.getDouble("latitude"), row.getDouble("longitude")))
+                        row.getObject("rider_id", UUID.class), row.getDouble("latitude"), row.getDouble("longitude"),
+                        ActorRealm.valueOf(row.getString("realm"))))
                 .single();
     }
 
@@ -51,7 +53,7 @@ class DispatchRepository {
                 .param("order", order).param("rider", rider).update();
     }
 
-    record DispatchOrder(String status, UUID riderId, double lat, double lng) {
+    record DispatchOrder(String status, UUID riderId, double lat, double lng, ActorRealm realm) {
         boolean awaitingAssignment() {
             return "READY".equals(status) && riderId == null;
         }

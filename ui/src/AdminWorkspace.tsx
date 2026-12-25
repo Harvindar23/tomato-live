@@ -1,0 +1,46 @@
+import { useState } from 'react'
+import type { FormEvent } from 'react'
+import type { Session } from './api'
+import { request } from './api'
+import { useAction } from './useWorkspace'
+
+export function AdminWorkspace({ session }: { session: Session }) {
+  const [role, setRole] = useState('RESTAURANT')
+  const [created, setCreated] = useState('')
+  const { busy, error, run } = useAction()
+
+  function provision(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const values = new FormData(form)
+    const payload = { username: values.get('username'), name: values.get('name'), password: values.get('password'), role,
+      ...(role === 'RIDER' ? { capacity: Number(values.get('capacity')) } :
+        { lat: Number(values.get('lat')), lng: Number(values.get('lng')) }) }
+    setCreated('')
+    void run(async () => {
+      await request('/api/admin/staff', 'POST', session.token, payload)
+      setCreated(`Created ${payload.username}. They can sign in with the password you set.`)
+      form.reset()
+    })
+  }
+
+  return <section className="card admin-card">
+    <h2>Create a staff account</h2>
+    <p className="panel-empty">Assign a restaurant or rider role.</p>
+    <form className="role-form" onSubmit={provision}>
+      <label>Role<select value={role} onChange={event => setRole(event.target.value)}><option value="RESTAURANT">Restaurant</option>
+        <option value="RIDER">Rider</option></select></label>
+      <label>Display name<input name="name" required maxLength={100} /></label>
+      <label>Username<input name="username" required pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,63}" /></label>
+      <label>Initial password<input name="password" type="password" required minLength={12} maxLength={72} autoComplete="new-password" /></label>
+      {role === 'RIDER' ? <label>Capacity<input name="capacity" type="number" min="1" max="20" defaultValue="2" required /></label>
+        : <div className="form-row">
+          <label>Pickup latitude<input name="lat" type="number" required min="-90" max="90" step="any" /></label>
+          <label>Pickup longitude<input name="lng" type="number" required min="-180" max="180" step="any" /></label>
+        </div>}
+      <button className="primary" disabled={busy}>Create account</button>
+    </form>
+    {created && <p className="answer" role="status">{created}</p>}
+    {error && <p className="error" role="alert">{error}</p>}
+  </section>
+}

@@ -33,3 +33,9 @@ The support endpoint checks ownership before sending the question to the optiona
 ## Verification
 
 GitHub Actions runs Maven verification against PostGIS and starts the Compose stack for HTTP smoke tests. The integration suite covers concurrent idempotency retries, parallel dispatch workers, competing accepts, late accepts, webhook replay, ownership, and SSE updates. The simulator exercises payment, rider pings, dispatch, acceptance, pickup, and delivery in one workload.
+
+## Account boundaries
+
+Login maps a password-backed account to one actor and signs that actor's role into the token. Passwords are stored as BCrypt hashes. Customer registration always creates a customer. Workspace admins provision restaurant and rider accounts. Requests derive the actor ID from the JWT and check both its role and the order's owner, restaurant, or assigned rider. The UI renders the signed-in role's workspace.
+
+Workspace accounts, shared demo accounts, and evaluator actors have separate data scopes. Order creation and dispatch only match actors in the same scope. Signed evaluator webhooks can pay evaluator orders. The optional account checkout requires the owning customer and records its own mock event. Separate event sources prevent the evaluator from reserving an account checkout's event ID.

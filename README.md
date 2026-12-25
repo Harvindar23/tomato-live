@@ -119,8 +119,30 @@ python simulator/dispatch.py --url http://127.0.0.1:8080 --orders 300 --riders 1
 The default workload is 200 orders and 100 riders. The simulator creates synthetic orders and actors in the target database, pings moving rider positions, and completes deliveries to release slots. It exits nonzero if it observes an assignment invariant violation or if orders remain undelivered after the drain window. Reported latency includes rider offer polling and acceptance. Use an isolated database for the run.
 
 One local run submitted 300 orders over 120 seconds with 100 moving riders. All 300 were delivered, with zero observed duplicate assignments or capacity violations. Ready-to-accept latency was 0.636 seconds at p50 and 0.785 seconds at p95. This measures the loopback setup with PostgreSQL 18.6 and PostGIS 3.7.0.
-## Delivery demo
 
-The Docker build bundles the React and TypeScript demo at [`/demo/`](http://localhost:8080/demo/). Enable `TOMATO_EVAL_ENABLED=true` and configure `TOMATO_PAYMENT_WEBHOOK_SECRET` on a sandbox deployment. Create a sample order, enter that sandbox's payment secret, then follow the restaurant and rider actions through delivery. The UI signs the sample webhook locally and keeps actor tokens and the secret in page memory. Use localhost or HTTPS.
+## Account workspaces
+
+The Docker image includes the React and TypeScript workspace at [`/app/`](http://localhost:8080/app/). Customers can register and sign in. An admin provisions restaurant and rider accounts. At startup, set `TOMATO_ADMIN_USERNAME` and `TOMATO_ADMIN_PASSWORD` to create the initial admin. The password must be at least 12 characters and at most 72 UTF-8 bytes. After provisioning, remove those environment variables. Changing them does not reset an existing password.
+
+Customer accounts place and track their own orders. Restaurant accounts accept and prepare orders addressed to their restaurant. Rider accounts share a location, accept their own offers, and update their assigned deliveries. The API enforces both role and order ownership.
+
+### Test accounts
+
+Open [`/demo/`](http://localhost:8080/demo/) after starting the app with both flags enabled.
+
+```text
+TOMATO_DEMO_ACCOUNTS_ENABLED=true
+TOMATO_WORKSPACE_MOCK_PAYMENTS_ENABLED=true
+```
+
+| Role | Username | Test password |
+| --- | --- | --- |
+| Customer | `demo-customer` | `TomatoDemo2026!` |
+| Restaurant | `demo-restaurant` | `TomatoDemo2026!` |
+| Rider | `demo-rider` | `TomatoDemo2026!` |
+
+Use three tabs and sign in separately. Go online in the rider tab, place and pay for an order in the customer tab, then accept it and mark it ready in the restaurant tab. Accept the offer, confirm pickup, and update the location in the rider tab. Observe the customer's tracking view before marking the delivery complete. These are shared test accounts with their own data. They use the same UI and authorization as ordinary accounts. Disable test accounts on real deployments.
+
+Workspace checkout is a mock. Its flag enables an authenticated customer-only payment action for the owning order. Evaluator webhooks use a separate actor scope and the evaluator's signing secret. The browser never needs the webhook secret.
 
 For UI development, start the Spring Boot API on port 8080 and run `npm ci` followed by `npm run dev` inside `ui/`. Open the Vite URL at `/demo/`. The dev proxy forwards API requests and the tracking stream to Spring.

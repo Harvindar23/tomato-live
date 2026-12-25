@@ -63,7 +63,7 @@ public class DispatchWorker {
 
     private void offerNearest(DispatchQueue.Job job, DispatchRepository.DispatchOrder order) {
         var tried = new HashSet<>(offers.triedRiders(job.orderId(), job.round()));
-        var candidates = locations.nearestOnlineRiders(order.lat(), order.lng(), radiusMeters);
+        var candidates = locations.nearestOnlineRiders(order.lat(), order.lng(), radiusMeters, order.realm());
         for (UUID rider : candidates) {
             if (!tried.contains(rider) && dispatch.reserve(rider)) {
                 queue.waitUntil(job.orderId(), offers.create(job.orderId(), rider, job.round()));
