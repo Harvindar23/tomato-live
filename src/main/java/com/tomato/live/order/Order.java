@@ -5,12 +5,15 @@ import java.time.OffsetDateTime;
 import java.util.UUID;
 
 record Order(UUID id, UUID customerId, UUID restaurantId, UUID riderId, OrderStatus status,
-             BigDecimal total, double deliveryLat, double deliveryLng, OffsetDateTime paidAt) {
+             BigDecimal total, double deliveryLat, double deliveryLng, OffsetDateTime paidAt,
+             String items, String address, String restaurant, Double pickupLat, Double pickupLng) {
 
     boolean matches(OrderRequests.Create request) {
         return restaurantId.equals(request.restaurantId())
                 && total.compareTo(request.total()) == 0
                 && deliveryLat == request.deliveryLat()
-                && deliveryLng == request.deliveryLng();
+                && deliveryLng == request.deliveryLng()
+                && java.util.Objects.equals(address, request.address())
+                && java.util.Objects.equals(items, Menu.summary(request.items()));
     }
 }

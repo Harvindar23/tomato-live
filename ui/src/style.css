@@ -71,23 +71,6 @@ h2 { font: 700 18px/1.2 "Geist", system-ui, sans-serif; letter-spacing: -.035em;
 .events time { white-space: nowrap; font-size: 11px; }
 .stream { margin-left: auto; display: flex; align-items: center; color: #555b51; background: #f0eee9; }
 .stream.online { color: #1c694c; background: #e2f2e7; }
-.route { position: relative; isolation: isolate; height: clamp(255px, 29vw, 354px); margin: 17px 0 0; overflow: hidden;
-  border: 1px solid #d9e2d3; border-radius: 12px; background-color: #edf1e7;
-  background-image: linear-gradient(#dfe7d9 1px, transparent 1px), linear-gradient(90deg, #dfe7d9 1px, transparent 1px);
-  background-size: 25px 25px; }
-.district { position: absolute; z-index: -1; rotate: -23deg; border: 1px solid #d1dfcb; border-radius: 29px; background: #dce8d5; }
-.district-a { width: 25%; height: 31%; left: -4%; top: 39%; }
-.district-b { width: 39%; height: 31%; right: -12%; bottom: 6%; }
-.route-line { position: absolute; z-index: -1; left: 36%; top: 55%; width: 43%; height: 34%; border-top: 2px dashed #9faaa0; transform: skewY(-19deg); }
-.route-mode, .north, .route-note { position: absolute; color: #465247; background: #fbfdf8ed; border: 1px solid #e0e6db; border-radius: 7px; }
-.route-mode { display: flex; align-items: center; gap: 6px; left: 11px; top: 11px; padding: 6px 8px; font: 700 11px "Geist", sans-serif; }
-.north { right: 11px; top: 11px; padding: 4px 6px; font-size: 11px; }
-.route-note { left: 11px; bottom: 10px; font-size: 11px; padding: 5px 8px; }
-.pin { position: absolute; transform: translate(-50%, -50%); width: 35px; height: 35px; display: grid; place-items: center;
-  color: #fff; background: #416653; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 2px 5px #303b3860; }
-.pin span { position: absolute; top: calc(100% + 5px); font-size: 11px; font-weight: 800; border-radius: 5px; border: 1px solid #e3e8df; padding: 2px 5px;
-  color: #374339; background: #fffdf9; white-space: nowrap; }
-.pin.rider { background: var(--accent); transition: left 450ms ease, top 450ms ease; z-index: 1; }
 .tracking-foot { padding-top: 14px; }
 .tracking-foot div + div { border-left: 1px solid var(--border); padding-left: 15px; }
 .questions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 13px; }
@@ -139,3 +122,21 @@ footer span:first-child { font-weight: 700; }
   .role-rows li { align-items: flex-start; }
   .top-end .docs { display: none; }
 }
+
+.welcome { max-width: 540px; margin: 6vh auto; }
+.welcome .login-grid { display: block; }
+.welcome .intro { text-align: center; justify-content: center; }
+.street-map { height: 310px; border-radius: 15px; margin: 14px 0; isolation: isolate; z-index: 0; }
+.role-form .street-map { height: 225px; margin: 0; }
+.map-caption, .dish { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.map-caption { color: var(--muted); }
+.map-caption button { margin: 0; }
+.dish { padding: 9px 0; border-bottom: 1px solid var(--border); }
+.dish small { display: block; margin-top: 4px; color: var(--muted); }
+.dish button { padding: 6px 11px; }
+.dish strong { flex: 1; font-size: 14px; }
+.receipt { margin-top: 16px; line-height: 1.65; overflow-wrap: anywhere; font-size: 14px; }
+.role-rows li { flex-wrap: wrap; overflow-wrap: anywhere; }
+.role-rows li details { width: 100%; }
+summary { cursor: pointer; color: var(--accent); font-weight: 700; }
+.left, .right, .layout > * { min-width: 0; }

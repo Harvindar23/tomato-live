@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { Bike, MapPin, Store } from 'lucide-react'
 import { ping, request, setStatus } from './api'
 import type { Point, Session, Status } from './api'
+import { DeliveryMap } from './RouteView'
 import { formatStatus, OrderRef } from './OrderList'
 import { useAction, useOrders } from './useWorkspace'
 
@@ -19,7 +20,7 @@ export function RestaurantWorkspace({ session }: { session: Session }) {
         const next: Status | null = order.status === 'PLACED' && order.payment_status === 'SUCCEEDED' ? 'ACCEPTED' :
           order.status === 'ACCEPTED' ? 'READY' : null
         return <li key={order.id}>
-          <div><OrderRef order={order} /><p>{formatStatus(order)} · ₹{order.total.toFixed(2)}</p></div>
+          <div><OrderRef order={order} /><p>{order.items}</p><p>{formatStatus(order)} · ₹{order.total.toFixed(2)}</p></div>
           <div className="row-actions">
             {next && <button className="secondary" disabled={busy} onClick={() =>
               run(async () => { await setStatus(session, order, next); await list.reload() })}>
@@ -28,6 +29,7 @@ export function RestaurantWorkspace({ session }: { session: Session }) {
             {['PLACED', 'ACCEPTED', 'READY'].includes(order.status) && <button className="secondary" disabled={busy}
               onClick={() => run(async () => { await setStatus(session, order, 'CANCELLED'); await list.reload() })}>Cancel order</button>}
           </div>
+          <details><summary>Delivery area</summary><DeliveryMap order={order} /></details>
         </li>
       })}
     </ul>
@@ -38,8 +40,9 @@ export function RestaurantWorkspace({ session }: { session: Session }) {
 export function RiderWorkspace({ session }: { session: Session }) {
   const list = useOrders(session)
   const { busy, error, run } = useAction()
+  const [location, setLocation] = useState<Point>()
   return <div className="layout">
-    <div className="left"><RiderPresence session={session} />
+    <div className="left"><RiderPresence session={session} onPoint={setLocation} />
       <section className="card">
         <div className="panel-title"><span className="badge-icon"><Bike size={19} /></span><div><h2>Delivery offers</h2>
           <p>Accept an offer within 30 seconds.</p></div></div>
@@ -57,19 +60,25 @@ export function RiderWorkspace({ session }: { session: Session }) {
       <h2>My deliveries</h2>
       {list.orders?.length ? <ul className="role-rows">{list.orders.map(order => <li key={order.id}>
         <div><OrderRef order={order} /><p>{formatStatus(order)}</p>
-          {['READY', 'PICKED_UP'].includes(order.status) && <p>Drop-off {order.delivery_lat.toFixed(5)}, {order.delivery_lng.toFixed(5)}</p>}
+          {['READY', 'PICKED_UP'].includes(order.status) && <p>{order.restaurant} · {order.address}</p>}
         </div>
         {['READY', 'PICKED_UP'].includes(order.status) && <button className="secondary" disabled={busy} onClick={() =>
           run(async () => {
             await setStatus(session, order, order.status === 'READY' ? 'PICKED_UP' : 'DELIVERED')
             await list.reload()
           })}>{order.status === 'READY' ? 'Confirm pickup' : 'Mark delivered'}</button>}
+        {['READY', 'PICKED_UP'].includes(order.status) && <div style={{ width: '100%' }}>
+          <DeliveryMap order={order} rider={location} />
+          <a className="link-button" target="_blank" rel="noreferrer" href={'https://www.google.com/maps/dir/?api=1&destination=' +
+            (order.status === 'READY' ? order.pickupLat + ',' + order.pickupLng : order.delivery_lat + ',' + order.delivery_lng)}>
+            Directions to {order.status === 'READY' ? 'pickup' : 'drop-off'}</a>
+        </div>}
       </li>)}</ul> : <p className="panel-empty">{list.orders ? 'Accepted deliveries will appear here.' : 'Loading deliveries…'}</p>}
     </section>
   </div>
 }
 
-function RiderPresence({ session }: { session: Session }) {
+function RiderPresence({ session, onPoint }: { session: Session; onPoint: (point?: Point) => void }) {
   const [lat, setLat] = useState(session.demo ? '28.6139' : '')
   const [lng, setLng] = useState(session.demo ? '77.209' : '')
   const [point, setPoint] = useState<Point>()
@@ -78,6 +87,7 @@ function RiderPresence({ session }: { session: Session }) {
   const [error, setError] = useState('')
 
   useEffect(() => {
+    onPoint(point)
     if (!point) return
     let active = true
     async function send() {

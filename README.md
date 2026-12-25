@@ -124,11 +124,15 @@ One local run submitted 300 orders over 120 seconds with 100 moving riders. All 
 
 The Docker image includes the React and TypeScript workspace at [`/app/`](http://localhost:8080/app/). Customers can register and sign in. An admin provisions restaurant and rider accounts. At startup, set `TOMATO_ADMIN_USERNAME` and `TOMATO_ADMIN_PASSWORD` to create the initial admin. The password must be at least 12 characters and at most 72 UTF-8 bytes. After provisioning, remove those environment variables. Changing them does not reset an existing password.
 
+Signed-in customers fetch the shared starter menu at `GET /api/menu`. Account orders include an `address` and an `items` object such as `{"paneer":1,"lassi":1}` alongside the restaurant, delivery coordinates and total. The server checks the quoted ₹349 against its own prices, accepts 1–20 of each dish and saves the kitchen ticket. Evaluator actors can still use the original total-only contract.
+
+The map pin determines the delivery coordinates. The written address gives the rider entrance details. Leaflet loads street labels from OpenStreetMap over the internet. Map requests share the viewed area with the tile provider. The dashed line is straight-line distance. Riders can open directions in Google Maps. For high-volume hosting, configure an appropriate tile service before scaling.
+
 Customer accounts place and track their own orders. Restaurant accounts accept and prepare orders addressed to their restaurant. Rider accounts share a location, accept their own offers, and update their assigned deliveries. The API enforces both role and order ownership.
 
 ### Test accounts
 
-Open [`/demo/`](http://localhost:8080/demo/) after starting the app with both flags enabled.
+Open [`/app/`](http://localhost:8080/app/) after starting the app with both flags enabled. The legacy `/demo/` URL opens the same sign-in page. Credentials are documented here only.
 
 ```text
 TOMATO_DEMO_ACCOUNTS_ENABLED=true
@@ -141,7 +145,7 @@ TOMATO_WORKSPACE_MOCK_PAYMENTS_ENABLED=true
 | Restaurant | `demo-restaurant` | `TomatoDemo2026!` |
 | Rider | `demo-rider` | `TomatoDemo2026!` |
 
-Use three tabs and sign in separately. Go online in the rider tab, place and pay for an order in the customer tab, then accept it and mark it ready in the restaurant tab. Accept the offer, confirm pickup, and update the location in the rider tab. Observe the customer's tracking view before marking the delivery complete. These are shared test accounts with their own data. They use the same UI and authorization as ordinary accounts. Disable test accounts on real deployments.
+Use three tabs and sign in separately. Go online in the rider tab, choose dishes, enter a fictional address, set the pin and simulate payment in the customer tab, then accept it and mark it ready in the restaurant tab. Accept the offer, confirm pickup, and update the location in the rider tab. Observe the customer's tracking view before marking the delivery complete. These are shared test accounts with their own data. They use the same UI and authorization as ordinary accounts. Disable test accounts on real deployments.
 
 Workspace checkout is a mock. Its flag enables an authenticated customer-only payment action for the owning order. Evaluator webhooks use a separate actor scope and the evaluator's signing secret. The browser never needs the webhook secret.
 

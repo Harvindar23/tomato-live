@@ -5,6 +5,7 @@ export type Restaurant = { id: string; name: string }
 export type Status = 'PLACED' | 'ACCEPTED' | 'READY' | 'PICKED_UP' | 'DELIVERED' | 'CANCELLED'
 export type Order = {
   id: string; status: Status; total: number; rider_id: string | null; payment_status: string
+  items?: string; address?: string; restaurant?: string; pickupLat?: number; pickupLng?: number
   delivery_lat: number; delivery_lng: number
 }
 export type Offer = { offer_id: string; order_id: string }

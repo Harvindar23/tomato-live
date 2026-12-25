@@ -14,7 +14,10 @@ import org.springframework.stereotype.Repository;
 class OrderRepository {
     private static final String COLUMNS = """
             id, customer_id, restaurant_id, rider_id, status,
-            total, delivery_latitude, delivery_longitude, paid_at
+            total, delivery_latitude, delivery_longitude, paid_at, items_text, delivery_address,
+            (SELECT display_name FROM account_credentials WHERE actor_id = orders.restaurant_id) AS restaurant,
+            (SELECT latitude FROM actors WHERE id = orders.restaurant_id) AS pickup_lat,
+            (SELECT longitude FROM actors WHERE id = orders.restaurant_id) AS pickup_lng
             """;
     private final JdbcClient jdbc;
 
@@ -25,8 +28,8 @@ class OrderRepository {
     Optional<Order> insert(UUID customer, String key, OrderRequests.Create request) {
         return jdbc.sql("""
                 INSERT INTO orders (id, customer_id, restaurant_id, idempotency_key, total,
-                                    delivery_latitude, delivery_longitude)
-                VALUES (:id, :customer, :restaurant, :key, :total, :lat, :lng)
+                                    delivery_latitude, delivery_longitude, items_text, delivery_address)
+                VALUES (:id, :customer, :restaurant, :key, :total, :lat, :lng, :items, :address)
                 ON CONFLICT (customer_id, idempotency_key) DO NOTHING
                 RETURNING
                 """ + COLUMNS)
@@ -35,6 +38,8 @@ class OrderRepository {
                 .param("restaurant", request.restaurantId())
                 .param("key", key)
                 .param("total", request.total())
+                .param("items", Menu.summary(request.items()))
+                .param("address", request.address())
                 .param("lat", request.deliveryLat())
                 .param("lng", request.deliveryLng())
                 .query(this::readOrder).optional();
@@ -82,6 +87,8 @@ class OrderRepository {
                 row.getObject("restaurant_id", UUID.class), row.getObject("rider_id", UUID.class),
                 OrderStatus.valueOf(row.getString("status")), row.getBigDecimal("total"),
                 row.getDouble("delivery_latitude"), row.getDouble("delivery_longitude"),
-                row.getObject("paid_at", OffsetDateTime.class));
+                row.getObject("paid_at", OffsetDateTime.class), row.getString("items_text"),
+                row.getString("delivery_address"), row.getString("restaurant"),
+                row.getObject("pickup_lat", Double.class), row.getObject("pickup_lng", Double.class));
     }
 }

@@ -3,6 +3,7 @@ package com.tomato.live.order;
 import com.tomato.live.auth.ActorIdentity;
 import com.tomato.live.auth.ActorRepository;
 import com.tomato.live.auth.ActorRole;
+import com.tomato.live.auth.ActorRealm;
 import com.tomato.live.common.ApiException;
 import com.tomato.live.dispatch.DispatchLifecycle;
 import java.util.UUID;
@@ -29,6 +30,9 @@ class OrderService {
         requireRegisteredActor(customer);
         if (!actors.isRestaurantFor(request.restaurantId(), customer.id())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_RESTAURANT", "Restaurant does not exist.");
+        }
+        if (request.items() != null || actors.realm(customer.id()).orElseThrow() != ActorRealm.EVAL) {
+            Menu.validate(request);
         }
         Order order = orders.insert(customer.id(), key, request)
                 .map(created -> recordCreation(created, customer.id()))

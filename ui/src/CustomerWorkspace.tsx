@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Bike, CircleHelp, Clock3, Package } from 'lucide-react'
 import { request, setStatus } from './api'
 import type { Order, Restaurant, Session, Support } from './api'
-import { RouteView } from './RouteView'
+import { RouteView, DeliveryMap } from './RouteView'
 import { useAction, useOrders, useTracking } from './useWorkspace'
 import { formatStatus, OrderRef } from './OrderList'
 
@@ -31,26 +31,51 @@ export function CustomerWorkspace({ session }: { session: Session }) {
   </div>
 }
 
+type Dish = { id: string; name: string; price: number }
+
 function OrderForm({ session, created }: { session: Session; created: (id: string) => Promise<void> }) {
+  const [menu, setMenu] = useState<Dish[]>([])
+  const [cart, setCart] = useState<Record<string, number>>({})
+  const [point, setPoint] = useState({ lat: 28.6224, lng: 77.2215 })
+  const [locationError, setLocationError] = useState('')
+  const total = menu.reduce((sum, dish) => sum + dish.price * (cart[dish.id] ?? 0), 0)
   const [restaurants, setRestaurants] = useState<Restaurant[]>()
   const [loadError, setLoadError] = useState('')
   const { busy, error, run } = useAction()
   const key = useRef(crypto.randomUUID())
 
   useEffect(() => {
+    request<Dish[]>('/api/menu', 'GET', session.token).then(setMenu)
+      .catch(failure => setLoadError(failure.message))
     request<Restaurant[]>('/api/restaurants', 'GET', session.token).then(setRestaurants)
       .catch(failure => setLoadError(failure.message))
   }, [session])
 
+  useEffect(() => { key.current = crypto.randomUUID() }, [point, cart])
+
+  function adjust(id: string, step: number) {
+    const next = { ...cart, [id]: (cart[id] ?? 0) + step }
+    if (!next[id]) delete next[id]
+    setCart(next)
+  }
+
+  function locate() {
+    setLocationError('')
+    navigator.geolocation.getCurrentPosition(({ coords }) => setPoint({ lat: coords.latitude, lng: coords.longitude }),
+      () => setLocationError('Location unavailable. Tap the map to place your pin.'))
+  }
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
-    const payload = { restaurant_id: form.get('restaurant'), total: Number(form.get('total')),
-      delivery_lat: Number(form.get('lat')), delivery_lng: Number(form.get('lng')) }
+    const payload = { restaurant_id: form.get('restaurant'), total, items: cart,
+      address: String(form.get('address')).trim(), delivery_lat: point.lat, delivery_lng: point.lng }
     void run(async () => {
       const order = await request<Order>('/api/orders', 'POST', session.token, payload, { 'Idempotency-Key': key.current })
       key.current = crypto.randomUUID()
+      setCart({})
       await created(order.id)
+      document.querySelector('.tracking')?.scrollIntoView({ behavior: 'smooth' })
     })
   }
 
@@ -62,12 +87,24 @@ function OrderForm({ session, created }: { session: Session; created: (id: strin
         <option value="" disabled>{restaurants?.length ? 'Choose a restaurant' : 'No restaurant available'}</option>
         {restaurants?.map(restaurant => <option key={restaurant.id} value={restaurant.id}>{restaurant.name}</option>)}
       </select></label>
-      <label>Quoted total (₹)<input name="total" type="number" min=".01" max="9999999999.99" step=".01" required defaultValue={session.demo ? 349 : undefined} /></label>
-      <div className="form-row">
-        <label>Delivery latitude<input name="lat" type="number" min="-90" max="90" step="any" required defaultValue={session.demo ? 28.6224 : undefined} /></label>
-        <label>Delivery longitude<input name="lng" type="number" min="-180" max="180" step="any" required defaultValue={session.demo ? 77.2215 : undefined} /></label>
-      </div>
-      <button className="primary" disabled={busy || !restaurants?.length}>{busy ? 'Placing order…' : 'Place order'}</button>
+      {restaurants?.length === 0 && <p>No restaurants are open yet. Check back later.</p>}
+      {!!restaurants?.length && menu.map(dish => <div className="dish" key={dish.id}>
+        <strong>{dish.name}<small>₹{dish.price}</small></strong>
+        <button type="button" className="secondary" disabled={!cart[dish.id] || busy}
+          aria-label={'Remove ' + dish.name} onClick={() => adjust(dish.id, -1)}>−</button>
+        <span>{cart[dish.id] ?? 0}</span>
+        <button type="button" className="secondary" disabled={cart[dish.id] === 20 || busy}
+          aria-label={'Add ' + dish.name} onClick={() => adjust(dish.id, 1)}>+</button>
+      </div>)}
+      <label>Delivery address<input name="address" maxLength={200} required autoComplete="street-address"
+        placeholder="Flat, street and neighbourhood" /></label>
+      <small>Tap the map to set your entrance. Check the pin before ordering.</small>
+      {navigator.geolocation && <button type="button" className="secondary" onClick={locate}>Use my location</button>}
+      {locationError && <small role="alert">{locationError}</small>}
+      <RouteView destination={point} choose={setPoint} />
+      <button className="primary" disabled={busy || !restaurants?.length || !total}>
+        {busy ? 'Placing order…' : 'Place order'} <span>₹{total}</span>
+      </button>
     </form>
     {(error || loadError) && <p className="error" role="alert">{error || loadError}</p>}
   </section>
@@ -93,23 +130,25 @@ function CustomerOrder({ session, order, reload }: { session: Session; order: Or
         <div><h2>Live tracking</h2><p><OrderRef order={order} /></p></div>
         <span className={`stream ${connection === 'Live' ? 'online' : ''}`} role="status"><span />{connection}</span>
       </div>
-      <RouteView snapshot={snapshot} destination={{ lat: order.delivery_lat, lng: order.delivery_lng }} />
+      <div className="receipt"><strong>{order.restaurant} · ₹{order.total.toFixed(2)}</strong>
+        <p>{order.items}</p><p>{order.address}</p></div>
+      <DeliveryMap order={order} rider={snapshot?.rider} />
       <div className="tracking-foot">
         <div><span><Package size={14} /> Order status</span><strong>{formatStatus(order)}</strong></div>
         <div><span><Clock3 size={14} /> Estimated arrival</span><strong data-testid="eta">{eta}</strong></div>
       </div>
       {order.status === 'PLACED' && <div className="questions">
         {order.payment_status !== 'SUCCEEDED' && session.mockPayments &&
-          <button disabled={busy} onClick={() => run(async () => { await request(path + '/mock-payment', 'POST', session.token); await reload() })}>Pay with test checkout</button>}
+          <button disabled={busy} onClick={() => run(async () => { await request(path + '/mock-payment', 'POST', session.token); await reload() })}>Simulate payment · ₹{order.total}</button>}
         <button disabled={busy} onClick={() => run(async () => { await setStatus(session, order, 'CANCELLED'); await reload() })}>Cancel order</button>
       </div>}
       {order.status === 'PLACED' && order.payment_status !== 'SUCCEEDED' && !session.mockPayments &&
-        <p className="panel-empty">Awaiting payment. Test checkout is disabled.</p>}
+        <p className="panel-empty">Checkout is currently unavailable. No money has been taken.</p>}
       {error && <p className="error" role="alert">{error}</p>}
     </section>
     <section className="card support">
       <div className="panel-title"><span className="badge-icon"><CircleHelp size={19} /></span><div><h2>Order support</h2>
-        <p>Answers use the current order record.</p></div></div>
+        <p>Get an update on this delivery.</p></div></div>
       <div className="questions">
         <button disabled={busy} onClick={() => ask('Where is my order?')}>Where is my order?</button>
         <button disabled={busy} onClick={() => ask('Why is my order late?')}>Why is it late?</button>

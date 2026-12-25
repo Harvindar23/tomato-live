@@ -32,10 +32,22 @@ test('independent accounts hand off an order to the next role', async ({ page: c
   await rider.getByRole('button', { name: 'Go online' }).click()
   await expect(rider.getByRole('status')).toHaveText('Online')
   await customer.getByRole('combobox', { name: 'Restaurant', exact: true }).selectOption({ label: 'Demo Kitchen' })
+  await customer.getByRole('button', { name: 'Add Paneer tikka bowl' }).click()
+  await customer.getByRole('button', { name: 'Add Mango lassi' }).click()
+  await customer.getByLabel('Delivery address').fill('12, Central Delhi')
   const created = customer.waitForResponse(response =>
     response.url().endsWith('/api/orders') && response.request().method() === 'POST')
   await customer.getByRole('button', { name: 'Place order' }).click()
   const order = await (await created).json()
+  expect(order.total).toBe(349)
+  expect(order.address).toBe('12, Central Delhi')
+  const tampered = await customer.request.post('/api/orders', {
+    headers: { Authorization: `Bearer ${customerAccount.token}`, 'Idempotency-Key': 'bad-' + order.id },
+    data: { restaurant_id: restaurantAccount.id, delivery_lat: 28.6, delivery_lng: 77.2,
+      items: { paneer: 1 }, address: order.address, total: 1 },
+  })
+  expect(tampered.status()).toBe(400)
+  expect((await tampered.json()).message).toContain('price')
   const reference = '#' + order.id.slice(0, 8).toUpperCase()
 
   const unauthorized = await customer.request.post(`/api/orders/${order.id}/status`, {
@@ -46,8 +58,9 @@ test('independent accounts hand off an order to the next role', async ({ page: c
     headers: { Authorization: `Bearer ${restaurantAccount.token}` },
   })).status()).toBe(403)
 
-  await customer.getByRole('button', { name: 'Pay with test checkout' }).click()
+  await customer.getByRole('button', { name: 'Simulate payment' }).click()
   const kitchenRow = restaurant.getByRole('listitem').filter({ hasText: reference })
+  await expect(kitchenRow).toContainText('1 × Paneer tikka bowl')
   await kitchenRow.getByRole('button', { name: 'Accept order' }).click()
   await kitchenRow.getByRole('button', { name: 'Mark food ready' }).click()
   const offerRow = rider.getByRole('listitem').filter({ hasText: reference }).filter({
@@ -55,6 +68,7 @@ test('independent accounts hand off an order to the next role', async ({ page: c
   })
   await offerRow.getByRole('button', { name: 'Accept offer' }).click({ timeout: 20_000 })
   const deliveryRow = rider.getByRole('listitem').filter({ hasText: reference })
+  await expect(deliveryRow).toContainText(order.address)
   await deliveryRow.getByRole('button', { name: 'Confirm pickup' }).click()
 
   const marker = customer.getByTestId('rider-position')
@@ -109,5 +123,7 @@ test('keeps sign-in usable on a narrow screen', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 })
   await page.goto('/demo/')
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
+  await expect(page.locator('body')).not.toContainText(password)
+  await expect(page.locator('body')).not.toContainText('Test accounts')
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false)
 })
