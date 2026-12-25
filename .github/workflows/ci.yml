@@ -29,11 +29,21 @@ jobs:
           distribution: 'zulu'
           java-version: '25'
           cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
       - name: Generate test signing secret
         run: |
           echo "TOMATO_JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
           echo "TOMATO_PAYMENT_WEBHOOK_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
       - run: ./mvnw -B -ntp verify
+      - name: Install browser testing dependencies
+        working-directory: ui
+        run: |
+          npm ci --no-audit --no-fund
+          npm exec -- playwright install --only-shell --with-deps chromium
       - name: Verify container startup
         env:
           DB_PASSWORD: ci_only
@@ -43,3 +53,6 @@ jobs:
           curl -fsSL --retry 20 --retry-all-errors --retry-delay 2 http://127.0.0.1:8080/actuator/health | grep -q '"UP"'
           curl -fsSL http://127.0.0.1:8080/docs | grep -q 'Swagger UI'
           python3 simulator/dispatch.py --orders 8 --riders 4 --duration 5 --drain 20
+      - name: Exercise the delivery UI
+        working-directory: ui
+        run: npm test

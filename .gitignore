@@ -1,4 +1,8 @@
 target/
+ui/node_modules/
+ui/dist/
+ui/test-results/
+ui/playwright-report/
 .env*
 !.env.example
 .idea/
