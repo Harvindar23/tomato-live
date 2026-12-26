@@ -22,7 +22,10 @@ final class OrderRequests {
             @JsonProperty("delivery_lat") @NotNull @DecimalMin("-90") @DecimalMax("90") Double deliveryLat,
             @JsonProperty("delivery_lng") @NotNull @DecimalMin("-180") @DecimalMax("180") Double deliveryLng,
             @Size(max = 200) String address,
-            @Size(max = 20) Map<String, @NotNull @Min(1) @Max(20) Integer> items) {
+            @Size(max = 20) Map<@jakarta.validation.constraints.Pattern(regexp = "[a-z0-9-]{1,36}") String, @NotNull @Min(1) @Max(20) Integer> items) {
+        String cartKey() {
+            return items == null ? null : new java.util.TreeMap<>(items).toString();
+        }
     }
 
     record Status(@NotNull OrderStatus status) {

@@ -1,3 +1,5 @@
+import { LocationPicker } from './LocationPicker'
+import { KitchenMenu } from './KitchenMenu'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Bike, MapPin, Store } from 'lucide-react'
@@ -11,7 +13,7 @@ export function RestaurantWorkspace({ session }: { session: Session }) {
   const list = useOrders(session)
   const { busy, error, run } = useAction()
   const orders = list.orders ?? []
-  return <section className="card">
+  return <div className="layout"><KitchenMenu session={session} /><section className="card">
     <div className="panel-title"><span className="badge-icon"><Store size={19} /></span><div><h2>Kitchen orders</h2>
       <p>Accept paid orders and notify dispatch when they’re ready.</p></div></div>
     {(error || list.error) && <p className="error" role="alert">{error || list.error}</p>}
@@ -34,7 +36,7 @@ export function RestaurantWorkspace({ session }: { session: Session }) {
       })}
     </ul>
     {!orders.length && <p className="panel-empty">{list.orders ? 'No orders for this restaurant yet.' : 'Loading orders…'}</p>}
-  </section>
+  </section></div>
 }
 
 export function RiderWorkspace({ session }: { session: Session }) {
@@ -79,8 +81,7 @@ export function RiderWorkspace({ session }: { session: Session }) {
 }
 
 function RiderPresence({ session, onPoint }: { session: Session; onPoint: (point?: Point) => void }) {
-  const [lat, setLat] = useState(session.demo ? '28.6139' : '')
-  const [lng, setLng] = useState(session.demo ? '77.209' : '')
+  const [pin, setPin] = useState<Point>()
   const [point, setPoint] = useState<Point>()
   const [sharing, setSharing] = useState(false)
   const [status, setStatus] = useState('Paused')
@@ -109,14 +110,13 @@ function RiderPresence({ session, onPoint }: { session: Session; onPoint: (point
   useEffect(() => {
     if (!sharing) return
     const watch = navigator.geolocation.watchPosition(({ coords }) => {
-      setLat(String(coords.latitude))
-      setLng(String(coords.longitude))
+      setPin({ lat: coords.latitude, lng: coords.longitude })
       setPoint({ lat: coords.latitude, lng: coords.longitude })
     }, () => {
       setSharing(false)
       setPoint(undefined)
       setStatus('Paused')
-      setError('Location was unavailable. You can enter coordinates manually.')
+      setError('Location was unavailable. Choose a point on the map.')
     }, { enableHighAccuracy: true, timeout: 10000 })
     return () => navigator.geolocation.clearWatch(watch)
   }, [sharing])
@@ -124,21 +124,18 @@ function RiderPresence({ session, onPoint }: { session: Session; onPoint: (point
   function manual(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setSharing(false)
-    setPoint({ lat: Number(lat), lng: Number(lng) })
+    setPoint(pin)
   }
 
   return <section className="card">
     <div className="panel-title"><span className="badge-icon"><MapPin size={19} /></span><div><h2>Rider location</h2>
       <p role="status">{status}</p></div></div>
     <form className="role-form" onSubmit={manual}>
-      <div className="form-row">
-        <label>Rider latitude<input type="number" required min="-90" max="90" step="any" value={lat} onChange={event => setLat(event.target.value)} /></label>
-        <label>Rider longitude<input type="number" required min="-180" max="180" step="any" value={lng} onChange={event => setLng(event.target.value)} /></label>
-      </div>
-      <button className="primary">{point ? 'Update location' : 'Go online'}</button>
+      <LocationPicker point={pin} choose={setPin} label="Rider" gps={false} />
+      <button className="primary" disabled={!pin}>{point ? 'Update location' : 'Go online'}</button>
     </form>
     <div className="questions">
-      {navigator.geolocation && <button disabled={sharing} onClick={() => setSharing(true)}>Use device location</button>}
+      {navigator.geolocation && <button disabled={sharing} onClick={() => setSharing(true)}>Go online with GPS</button>}
       {(point || sharing) && <button onClick={() => { setSharing(false); setPoint(undefined); setStatus('Paused') }}>Pause location</button>}
     </div>
     {error && <p role="alert" className="error">{error}</p>}

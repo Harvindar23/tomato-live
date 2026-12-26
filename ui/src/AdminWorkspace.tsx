@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import type { Session } from './api'
+import { LocationPicker } from './LocationPicker'
+import type { Point, Session } from './api'
 import { request } from './api'
 import { OrderRef, formatStatus } from './OrderList'
 import { useAction, useOrders } from './useWorkspace'
 
 export function AdminWorkspace({ session }: { session: Session }) {
+  const [pin, setPin] = useState<Point>()
   const list = useOrders(session)
   const [role, setRole] = useState('RESTAURANT')
   const [created, setCreated] = useState('')
@@ -17,12 +19,13 @@ export function AdminWorkspace({ session }: { session: Session }) {
     const values = new FormData(form)
     const payload = { username: values.get('username'), name: values.get('name'), password: values.get('password'), role,
       ...(role === 'RIDER' ? { capacity: Number(values.get('capacity')) } :
-        { lat: Number(values.get('lat')), lng: Number(values.get('lng')) }) }
+        pin) }
     setCreated('')
     void run(async () => {
       await request('/api/admin/staff', 'POST', session.token, payload)
       setCreated(`Created ${payload.username}. They can sign in with the password you set.`)
       form.reset()
+      setPin(undefined)
     })
   }
 
@@ -36,11 +39,8 @@ export function AdminWorkspace({ session }: { session: Session }) {
       <label>Username<input name="username" required pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,63}" /></label>
       <label>Initial password<input name="password" type="password" required minLength={12} maxLength={72} autoComplete="new-password" /></label>
       {role === 'RIDER' ? <label>Capacity<input name="capacity" type="number" min="1" max="20" defaultValue="2" required /></label>
-        : <div className="form-row">
-          <label>Pickup latitude<input name="lat" type="number" required min="-90" max="90" step="any" /></label>
-          <label>Pickup longitude<input name="lng" type="number" required min="-180" max="180" step="any" /></label>
-        </div>}
-      <button className="primary" disabled={busy}>Create account</button>
+        : <LocationPicker point={pin} choose={setPin} label="Pickup" />}
+      <button className="primary" disabled={busy || (role === 'RESTAURANT' && !pin)}>Create account</button>
     </form>
     {created && <p className="answer" role="status">{created}</p>}
     {error && <p className="error" role="alert">{error}</p>}

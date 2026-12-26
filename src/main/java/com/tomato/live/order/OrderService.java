@@ -14,11 +14,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class OrderService {
+    private final Menu menu;
     private final OrderRepository orders;
     private final ActorRepository actors;
     private final DispatchLifecycle dispatch;
 
-    OrderService(OrderRepository orders, ActorRepository actors, DispatchLifecycle dispatch) {
+    OrderService(OrderRepository orders, ActorRepository actors, DispatchLifecycle dispatch, Menu menu) {
+        this.menu = menu;
         this.orders = orders;
         this.actors = actors;
         this.dispatch = dispatch;
@@ -31,12 +33,17 @@ class OrderService {
         if (!actors.isRestaurantFor(request.restaurantId(), customer.id())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_RESTAURANT", "Restaurant does not exist.");
         }
-        if (request.items() != null || actors.realm(customer.id()).orElseThrow() != ActorRealm.EVAL) {
-            Menu.validate(request);
+        var previous = orders.findByKey(customer.id(), key);
+        if (previous.isPresent()) {
+            return OrderResponse.from(checkReplay(previous.get(), request));
         }
-        Order order = orders.insert(customer.id(), key, request)
+        String ticket = null;
+        if (request.items() != null || actors.realm(customer.id()).orElseThrow() != ActorRealm.EVAL) {
+            ticket = menu.ticket(request);
+        }
+        Order order = orders.insert(customer.id(), key, request, ticket)
                 .map(created -> recordCreation(created, customer.id()))
-                .orElseGet(() -> replay(customer.id(), key, request));
+                .orElseGet(() -> checkReplay(orders.findByKey(customer.id(), key).orElseThrow(), request));
         return OrderResponse.from(order);
     }
 
@@ -89,8 +96,7 @@ class OrderService {
         return order;
     }
 
-    private Order replay(UUID customerId, String key, OrderRequests.Create request) {
-        Order existing = orders.findByKey(customerId, key).orElseThrow();
+    private Order checkReplay(Order existing, OrderRequests.Create request) {
         if (!existing.matches(request)) {
             throw new ApiException(HttpStatus.CONFLICT, "IDEMPOTENCY_CONFLICT",
                     "Use a new idempotency key for a different order.");

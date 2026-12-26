@@ -6,7 +6,7 @@ import java.util.UUID;
 
 record Order(UUID id, UUID customerId, UUID restaurantId, UUID riderId, OrderStatus status,
              BigDecimal total, double deliveryLat, double deliveryLng, OffsetDateTime paidAt,
-             String items, String address, String restaurant, Double pickupLat, Double pickupLng) {
+             String items, String address, String restaurant, Double pickupLat, Double pickupLng, String cartKey) {
 
     boolean matches(OrderRequests.Create request) {
         return restaurantId.equals(request.restaurantId())
@@ -14,6 +14,6 @@ record Order(UUID id, UUID customerId, UUID restaurantId, UUID riderId, OrderSta
                 && deliveryLat == request.deliveryLat()
                 && deliveryLng == request.deliveryLng()
                 && java.util.Objects.equals(address, request.address())
-                && java.util.Objects.equals(items, Menu.summary(request.items()));
+                && java.util.Objects.equals(cartKey, request.cartKey());
     }
 }

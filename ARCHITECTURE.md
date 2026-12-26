@@ -39,3 +39,11 @@ GitHub Actions runs Maven verification against PostGIS and starts the Compose st
 Login maps a password-backed account to one actor and signs that actor's role into the token. Passwords are stored as BCrypt hashes. Customer registration always creates a customer. Workspace admins provision restaurant and rider accounts. Requests derive the actor ID from the JWT and check both its role and the order's owner, restaurant, or assigned rider. The UI renders the signed-in role's workspace.
 
 Workspace accounts, shared demo accounts, and evaluator actors have separate data scopes. Order creation and dispatch only match actors in the same scope. Signed evaluator webhooks can pay evaluator orders. The optional account checkout requires the owning customer and records its own mock event. Separate event sources prevent the evaluator from reserving an account checkout's event ID.
+
+## Menu ownership and checkout
+
+Each dish belongs to one restaurant. Writes require both the restaurant role and matching identity. The database scopes item IDs and case-insensitive dish names by restaurant. Customer reads enforce the same data scope as order creation and filter out unavailable items.
+
+Checkout takes a shared lock on available dishes for the selected kitchen until the order commits. This lets checkouts run concurrently while edits wait for the ticket to be saved. The trade-off is that even edits to unrelated available dishes in that kitchen may wait briefly. For larger menus, narrow the lock to the requested rows.
+
+The order stores the kitchen ticket, total and a sorted representation of dish IDs and quantities. A retry with the original key checks the saved request first. This preserves the original response after a rename, price change or sellout. A fresh order must pass current availability and price checks. The evaluator's original total-only contract remains available to evaluator actors.

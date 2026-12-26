@@ -29,9 +29,17 @@ test('independent accounts hand off an order to the next role', async ({ page: c
   await expect(rider.getByRole('heading', { name: 'Live tracking' })).toHaveCount(0)
   await expect(customer.getByRole('button', { name: 'Go online' })).toHaveCount(0)
 
-  await rider.getByRole('button', { name: 'Go online' }).click()
+  await rider.getByLabel('Rider area').fill('central')
+  await rider.getByRole('button', { name: 'Central Secretariat' }).click()
+  await rider.getByRole('button', { name: 'Go online', exact: true }).click()
   await expect(rider.getByRole('status')).toHaveText('Online')
-  await customer.getByRole('combobox', { name: 'Restaurant', exact: true }).selectOption({ label: 'Demo Kitchen' })
+  const select = customer.getByRole('combobox', { name: 'Restaurant', exact: true })
+  await select.selectOption({ label: 'Slice House' })
+  await customer.getByRole('button', { name: 'Add Garlic bread' }).click()
+  await select.selectOption({ label: 'Demo Kitchen' })
+  await expect(customer.getByText('Garlic bread')).toHaveCount(0)
+  await customer.getByLabel('Drop-off area').fill('janp')
+  await customer.getByRole('button', { name: 'Janpath' }).click()
   await customer.getByRole('button', { name: 'Add Paneer tikka bowl' }).click()
   await customer.getByRole('button', { name: 'Add Mango lassi' }).click()
   await customer.getByLabel('Delivery address').fill('12, Central Delhi')
@@ -74,7 +82,8 @@ test('independent accounts hand off an order to the next role', async ({ page: c
   const marker = customer.getByTestId('rider-position')
   await expect(marker).toBeVisible()
   const first = await marker.getAttribute('data-position')
-  await rider.getByLabel('Rider latitude').fill('28.618')
+  await rider.getByLabel('Rider area').fill('patel')
+  await rider.getByRole('button', { name: 'Patel Chowk' }).click()
   await rider.getByRole('button', { name: 'Update location' }).click()
   await expect(marker).not.toHaveAttribute('data-position', first!, { timeout: 12_000 })
   await expect(customer.getByTestId('eta')).toHaveText(/\d+ min/)
@@ -117,6 +126,38 @@ test('workspace registration and staff provisioning stay separate from test acco
     Authorization: `Bearer ${demo.token}`, 'Idempotency-Key': 'cross-realm-test-' + suffix,
   }, data: { restaurant_id: workspaceRestaurant.id, total: 349, delivery_lat: 28.61, delivery_lng: 77.21 } })
   expect(crossRealm.status()).toBe(400)
+})
+
+test('restaurant edits stay isolated and retries preserve the original ticket', async ({ request }) => {
+  async function account(username: string) {
+    const result = await request.post('/api/auth/login', { data: { username, password } })
+    const { token, id } = await result.json()
+    return { headers: { Authorization: 'Bearer ' + token }, path: '/api/restaurants/' + id + '/menu', id }
+  }
+  const pizza = await account('demo-pizza')
+  const other = await account('demo-restaurant')
+  const customer = await account('demo-customer')
+  const name = 'Special ' + Date.now()
+  const data = { name, price: 199, available: true }
+  expect((await request.post(pizza.path, { headers: other.headers, data })).status()).toBe(403)
+  expect((await request.post(pizza.path, { headers: pizza.headers, data })).status()).toBe(204)
+  const visible = async () => (await request.get(pizza.path, { headers: customer.headers })).json()
+  const dish = (await visible()).find((item: { name: string }) => item.name === name)
+  const order = { restaurant_id: pizza.id, items: { [dish.id]: 1 }, total: 199, address: 'Janpath',
+    delivery_lat: 28.6255, delivery_lng: 77.2191 }
+  const place = (key: string, restaurant = pizza.id) => request.post('/api/orders', {
+    headers: { ...customer.headers, 'Idempotency-Key': key }, data: { ...order, restaurant_id: restaurant },
+  })
+  expect((await place('wrong-' + dish.id, other.id)).status()).toBe(400)
+  const original = await (await place(dish.id)).json()
+  expect(original.total).toBe(199)
+  const path = pizza.path + '/' + dish.id
+  expect((await request.put(path, { headers: other.headers, data })).status()).toBe(403)
+  expect((await request.put(path, { headers: pizza.headers, data: { ...data, price: 250, available: false } })).status()).toBe(204)
+  expect(await visible()).not.toContainEqual(dish)
+  expect((await place('new-' + dish.id)).status()).toBe(400)
+  expect(await (await place(dish.id)).json()).toEqual(original)
+  await request.post('/api/orders/' + original.id + '/status', { headers: customer.headers, data: { status: 'CANCELLED' } })
 })
 
 test('keeps sign-in usable on a narrow screen', async ({ page }) => {

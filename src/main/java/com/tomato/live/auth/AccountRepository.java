@@ -31,6 +31,25 @@ class AccountRepository {
                 .update() == 1;
     }
 
+    void seedMenus() {
+        jdbc.sql("""
+                INSERT INTO menu_items (restaurant_id, id, name, price)
+                SELECT c.actor_id, d.id, d.name, d.price
+                FROM account_credentials c JOIN actors a ON a.id = c.actor_id
+                JOIN (VALUES
+                    ('demo-restaurant','paneer','Paneer tikka bowl',249),
+                    ('demo-restaurant','biryani','Vegetable biryani',219),
+                    ('demo-restaurant','dal','Dal makhani with rice',189),
+                    ('demo-restaurant','lassi','Mango lassi',100),
+                    ('demo-pizza','margherita','Margherita pizza',299),
+                    ('demo-pizza','garlic','Garlic bread',119),
+                    ('demo-pizza','lemon','Fresh lemonade',89)
+                ) AS d(username,id,name,price) ON d.username = c.username
+                WHERE a.realm = 'DEMO' AND a.role = 'RESTAURANT'
+                ON CONFLICT DO NOTHING
+                """).update();
+    }
+
     List<Restaurant> restaurants(ActorRealm realm) {
         return jdbc.sql("""
                 SELECT a.id, c.display_name FROM actors a JOIN account_credentials c ON c.actor_id = a.id

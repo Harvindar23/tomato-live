@@ -124,7 +124,11 @@ One local run submitted 300 orders over 120 seconds with 100 moving riders. All 
 
 The Docker image includes the React and TypeScript workspace at [`/app/`](http://localhost:8080/app/). Customers can register and sign in. An admin provisions restaurant and rider accounts. At startup, set `TOMATO_ADMIN_USERNAME` and `TOMATO_ADMIN_PASSWORD` to create the initial admin. The password must be at least 12 characters and at most 72 UTF-8 bytes. After provisioning, remove those environment variables. Changing them does not reset an existing password.
 
-Signed-in customers fetch the shared starter menu at `GET /api/menu`. Account orders include an `address` and an `items` object such as `{"paneer":1,"lassi":1}` alongside the restaurant, delivery coordinates and total. The server checks the quoted ₹349 against its own prices, accepts 1–20 of each dish and saves the kitchen ticket. Evaluator actors can still use the original total-only contract.
+Customers select a restaurant and fetch its available dishes at `GET /api/restaurants/{restaurant}/menu`. The owner sees sold-out dishes too. A new restaurant starts with an empty menu. In **Your menu**, add a dish, edit its price, mark it sold out or restock it. Use POST on the menu path to add a dish, or PUT on that path plus `/{id}` to update it. Both accept `{"name":"Garlic bread","price":119,"available":true}`. Prices are whole rupees. Switching restaurants clears the basket.
+
+ Account orders include an `address` and an `items` object such as `{"paneer":1,"lassi":1}` alongside the restaurant, delivery coordinates and total. The server checks the quoted ₹349 against its own prices, accepts 1–20 of each dish and saves the kitchen ticket. Evaluator actors can still use the original total-only contract.
+
+Type part of a Delhi neighbourhood or landmark in the area field, for example `Janp` for Janpath. Suggestions use a small local directory of approximate points. Tap the map to correct the pin or use device location on localhost or HTTPS. No search API, billing account or API key is required. The public [OpenStreetMap tile service](https://operations.osmfoundation.org/policies/tiles/) is best effort and subject to usage limits.
 
 The map pin determines the delivery coordinates. The written address gives the rider entrance details. Leaflet loads street labels from OpenStreetMap over the internet. Map requests share the viewed area with the tile provider. The dashed line is straight-line distance. Riders can open directions in Google Maps. For high-volume hosting, configure an appropriate tile service before scaling.
 
@@ -142,10 +146,11 @@ TOMATO_WORKSPACE_MOCK_PAYMENTS_ENABLED=true
 | Role | Username | Test password |
 | --- | --- | --- |
 | Customer | `demo-customer` | `TomatoDemo2026!` |
-| Restaurant | `demo-restaurant` | `TomatoDemo2026!` |
+| Demo Kitchen | `demo-restaurant` | `TomatoDemo2026!` |
+| Slice House | `demo-pizza` | `TomatoDemo2026!` |
 | Rider | `demo-rider` | `TomatoDemo2026!` |
 
-Use three tabs and sign in separately. Go online in the rider tab, choose dishes, enter a fictional address, set the pin and simulate payment in the customer tab, then accept it and mark it ready in the restaurant tab. Accept the offer, confirm pickup, and update the location in the rider tab. Observe the customer's tracking view before marking the delivery complete. These are shared test accounts with their own data. They use the same UI and authorization as ordinary accounts. Disable test accounts on real deployments.
+Use three tabs and sign in separately. Select Central Secretariat and go online in the rider tab, choose dishes, enter a fictional address, set the pin and simulate payment in the customer tab, then accept it and mark it ready in the matching restaurant tab. Accept the offer, confirm pickup, and update the location in the rider tab. Observe the customer's tracking view before marking the delivery complete. These are shared test accounts with their own data. They use the same UI and authorization as ordinary accounts. Disable test accounts on real deployments.
 
 Workspace checkout is a mock. Its flag enables an authenticated customer-only payment action for the owning order. Evaluator webhooks use a separate actor scope and the evaluator's signing secret. The browser never needs the webhook secret.
 

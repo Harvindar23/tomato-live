@@ -3,7 +3,7 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import type { Order, Point } from './api'
 
-type Props = { destination: Point; rider?: Point | null; order?: Order; choose?: (point: Point) => void }
+type Props = { label?: string; empty?: boolean; onPin?: () => void; destination: Point; rider?: Point | null; order?: Order; choose?: (point: Point) => void }
 
 function pin(layer: L.LayerGroup, point: Point, label: string, color: string) {
   const marker = L.circleMarker(point, { radius: 9, color: 'white', weight: 3, fillColor: color, fillOpacity: 1 })
@@ -11,7 +11,9 @@ function pin(layer: L.LayerGroup, point: Point, label: string, color: string) {
   return marker
 }
 
-export function RouteView({ destination, rider, order, choose }: Props) {
+export function RouteView({ destination, rider, order, choose, label, empty, onPin }: Props) {
+  const pinCallback = useRef(onPin)
+  pinCallback.current = onPin
   const container = useRef<HTMLDivElement>(null)
   const map = useRef<L.Map | null>(null)
   const [failed, setFailed] = useState(false)
@@ -26,7 +28,10 @@ export function RouteView({ destination, rider, order, choose }: Props) {
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     }).on('tileerror', () => setFailed(true)).on('tileload', () => setFailed(false)).addTo(view)
-    if (choose) view.on('click', event => choose({ lat: event.latlng.lat, lng: event.latlng.lng }))
+    if (choose) view.on('click', event => {
+      pinCallback.current?.()
+      choose({ lat: event.latlng.lat, lng: event.latlng.lng })
+    })
     const observer = new ResizeObserver(() => view.invalidateSize())
     observer.observe(container.current!)
     return () => { observer.disconnect(); view.remove(); map.current = null }
@@ -36,7 +41,7 @@ export function RouteView({ destination, rider, order, choose }: Props) {
     const view = map.current!
     const layer = L.layerGroup().addTo(view)
     const stops = [destination]
-    pin(layer, destination, 'Drop-off', '#215a40')
+    if (!empty) pin(layer, destination, label ?? 'Drop-off', '#215a40')
     if (pickup) {
       stops.unshift(pickup)
       pin(layer, pickup, 'Pickup', '#283f79')
@@ -49,11 +54,13 @@ export function RouteView({ destination, rider, order, choose }: Props) {
       element?.setAttribute('data-position', rider.lat + ',' + rider.lng)
     }
     if (stops.length > 1) L.polyline(stops, { color: '#923528', dashArray: '5 7', weight: 2 }).addTo(layer).bringToBack()
-    if (!choose || !view.getZoom() || !view.getBounds().contains(destination)) {
+    if (choose) {
+      view.setView(destination, empty ? 12 : Math.max(view.getZoom() || 0, 16), { animate: false })
+    } else {
       view.fitBounds(L.latLngBounds(stops), { padding: [46, 60], maxZoom: 16, animate: false })
     }
     return () => { layer.remove() }
-  }, [destination.lat, destination.lng, pickup?.lat, pickup?.lng, rider?.lat, rider?.lng, order?.status, choose, reset])
+  }, [destination.lat, destination.lng, pickup?.lat, pickup?.lng, rider?.lat, rider?.lng, order?.status, choose, reset, label, empty])
 
   return <>
     <div ref={container} className="street-map" role="region" aria-label="Delivery map" />

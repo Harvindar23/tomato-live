@@ -1,9 +1,12 @@
+import type { Dish } from './KitchenMenu'
+import { LocationPicker } from './LocationPicker'
+import type { Point } from './api'
 import type { FormEvent } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { Bike, CircleHelp, Clock3, Package } from 'lucide-react'
 import { request, setStatus } from './api'
 import type { Order, Restaurant, Session, Support } from './api'
-import { RouteView, DeliveryMap } from './RouteView'
+import { DeliveryMap } from './RouteView'
 import { useAction, useOrders, useTracking } from './useWorkspace'
 import { formatStatus, OrderRef } from './OrderList'
 
@@ -31,13 +34,15 @@ export function CustomerWorkspace({ session }: { session: Session }) {
   </div>
 }
 
-type Dish = { id: string; name: string; price: number }
+
 
 function OrderForm({ session, created }: { session: Session; created: (id: string) => Promise<void> }) {
   const [menu, setMenu] = useState<Dish[]>([])
   const [cart, setCart] = useState<Record<string, number>>({})
-  const [point, setPoint] = useState({ lat: 28.6224, lng: 77.2215 })
-  const [locationError, setLocationError] = useState('')
+  const [point, setPoint] = useState<Point>()
+  const [restaurant, select] = useState('')
+  const [revision, refresh] = useState(0)
+  const [loading, setLoading] = useState(false)
   const total = menu.reduce((sum, dish) => sum + dish.price * (cart[dish.id] ?? 0), 0)
   const [restaurants, setRestaurants] = useState<Restaurant[]>()
   const [loadError, setLoadError] = useState('')
@@ -45,11 +50,21 @@ function OrderForm({ session, created }: { session: Session; created: (id: strin
   const key = useRef(crypto.randomUUID())
 
   useEffect(() => {
-    request<Dish[]>('/api/menu', 'GET', session.token).then(setMenu)
-      .catch(failure => setLoadError(failure.message))
     request<Restaurant[]>('/api/restaurants', 'GET', session.token).then(setRestaurants)
       .catch(failure => setLoadError(failure.message))
   }, [session])
+
+  useEffect(() => {
+    if (!restaurant) return
+    let active = true
+    setLoading(true)
+    setLoadError('')
+    request<Dish[]>('/api/restaurants/' + restaurant + '/menu', 'GET', session.token)
+      .then(next => { if (active) setMenu(next) })
+      .catch(failure => { if (active) setLoadError(failure.message) })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [restaurant, revision, session])
 
   useEffect(() => { key.current = crypto.randomUUID() }, [point, cart])
 
@@ -59,14 +74,9 @@ function OrderForm({ session, created }: { session: Session; created: (id: strin
     setCart(next)
   }
 
-  function locate() {
-    setLocationError('')
-    navigator.geolocation.getCurrentPosition(({ coords }) => setPoint({ lat: coords.latitude, lng: coords.longitude }),
-      () => setLocationError('Location unavailable. Tap the map to place your pin.'))
-  }
-
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (!point) return
     const form = new FormData(event.currentTarget)
     const payload = { restaurant_id: form.get('restaurant'), total, items: cart,
       address: String(form.get('address')).trim(), delivery_lat: point.lat, delivery_lng: point.lng }
@@ -83,12 +93,23 @@ function OrderForm({ session, created }: { session: Session; created: (id: strin
     <div className="panel-title"><span className="badge-icon"><Package size={19} /></span><div><h2>Place an order</h2>
       <p>Choose a restaurant and enter the delivery details.</p></div></div>
     <form className="role-form" onSubmit={submit} onChange={() => { key.current = crypto.randomUUID() }}>
-      <label>Restaurant<select name="restaurant" required defaultValue="">
+      <label>Restaurant<select name="restaurant" required value={restaurant} disabled={busy} onChange={event => {
+        select(event.target.value)
+        setCart({})
+        setMenu([])
+      }}>
         <option value="" disabled>{restaurants?.length ? 'Choose a restaurant' : 'No restaurant available'}</option>
         {restaurants?.map(restaurant => <option key={restaurant.id} value={restaurant.id}>{restaurant.name}</option>)}
       </select></label>
       {restaurants?.length === 0 && <p>No restaurants are open yet. Check back later.</p>}
-      {!!restaurants?.length && menu.map(dish => <div className="dish" key={dish.id}>
+      {restaurant && <button className="link-button" type="button" disabled={loading || busy} onClick={() => {
+        setCart({})
+        setMenu([])
+        refresh(n => n + 1)
+      }}>Refresh menu and clear basket</button>}
+      {loading && <small>Loading menu…</small>}
+      {restaurant && !loading && !loadError && !menu.length && <small>No dishes available right now.</small>}
+      {menu.map(dish => <div className="dish" key={dish.id}>
         <strong>{dish.name}<small>₹{dish.price}</small></strong>
         <button type="button" className="secondary" disabled={!cart[dish.id] || busy}
           aria-label={'Remove ' + dish.name} onClick={() => adjust(dish.id, -1)}>−</button>
@@ -98,11 +119,8 @@ function OrderForm({ session, created }: { session: Session; created: (id: strin
       </div>)}
       <label>Delivery address<input name="address" maxLength={200} required autoComplete="street-address"
         placeholder="Flat, street and neighbourhood" /></label>
-      <small>Tap the map to set your entrance. Check the pin before ordering.</small>
-      {navigator.geolocation && <button type="button" className="secondary" onClick={locate}>Use my location</button>}
-      {locationError && <small role="alert">{locationError}</small>}
-      <RouteView destination={point} choose={setPoint} />
-      <button className="primary" disabled={busy || !restaurants?.length || !total}>
+      <LocationPicker point={point} choose={setPoint} label="Drop-off" />
+      <button className="primary" disabled={busy || !point || !total}>
         {busy ? 'Placing order…' : 'Place order'} <span>₹{total}</span>
       </button>
     </form>

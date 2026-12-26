@@ -14,7 +14,7 @@ import org.springframework.stereotype.Repository;
 class OrderRepository {
     private static final String COLUMNS = """
             id, customer_id, restaurant_id, rider_id, status,
-            total, delivery_latitude, delivery_longitude, paid_at, items_text, delivery_address,
+            total, delivery_latitude, delivery_longitude, paid_at, cart_key, items_text, delivery_address,
             (SELECT display_name FROM account_credentials WHERE actor_id = orders.restaurant_id) AS restaurant,
             (SELECT latitude FROM actors WHERE id = orders.restaurant_id) AS pickup_lat,
             (SELECT longitude FROM actors WHERE id = orders.restaurant_id) AS pickup_lng
@@ -25,11 +25,11 @@ class OrderRepository {
         this.jdbc = jdbc;
     }
 
-    Optional<Order> insert(UUID customer, String key, OrderRequests.Create request) {
+    Optional<Order> insert(UUID customer, String key, OrderRequests.Create request, String ticket) {
         return jdbc.sql("""
                 INSERT INTO orders (id, customer_id, restaurant_id, idempotency_key, total,
-                                    delivery_latitude, delivery_longitude, items_text, delivery_address)
-                VALUES (:id, :customer, :restaurant, :key, :total, :lat, :lng, :items, :address)
+                                    delivery_latitude, delivery_longitude, cart_key, items_text, delivery_address)
+                VALUES (:id, :customer, :restaurant, :key, :total, :lat, :lng, :cart, :items, :address)
                 ON CONFLICT (customer_id, idempotency_key) DO NOTHING
                 RETURNING
                 """ + COLUMNS)
@@ -38,7 +38,8 @@ class OrderRepository {
                 .param("restaurant", request.restaurantId())
                 .param("key", key)
                 .param("total", request.total())
-                .param("items", Menu.summary(request.items()))
+                .param("cart", request.cartKey())
+                .param("items", ticket)
                 .param("address", request.address())
                 .param("lat", request.deliveryLat())
                 .param("lng", request.deliveryLng())
@@ -89,6 +90,6 @@ class OrderRepository {
                 row.getDouble("delivery_latitude"), row.getDouble("delivery_longitude"),
                 row.getObject("paid_at", OffsetDateTime.class), row.getString("items_text"),
                 row.getString("delivery_address"), row.getString("restaurant"),
-                row.getObject("pickup_lat", Double.class), row.getObject("pickup_lng", Double.class));
+                row.getObject("pickup_lat", Double.class), row.getObject("pickup_lng", Double.class), row.getString("cart_key"));
     }
 }

@@ -140,3 +140,9 @@ footer span:first-child { font-weight: 700; }
 .role-rows li details { width: 100%; }
 summary { cursor: pointer; color: var(--accent); font-weight: 700; }
 .left, .right, .layout > * { min-width: 0; }
+
+.picker, .suggestions { display: grid; gap: 8px; min-width: 0; }
+.picker small { line-height: 1.5; color: var(--muted); }
+.suggestions button { text-align: left; padding: 10px; color: #28211d; background: #fff; border: 1px solid var(--border); border-radius: 8px; }
+.suggestions button:hover, .suggestions button:focus { background: var(--accent-soft); }
+.dish { flex-wrap: wrap; overflow-wrap: anywhere; }
