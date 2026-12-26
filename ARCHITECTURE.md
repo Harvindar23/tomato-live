@@ -47,3 +47,9 @@ Each dish belongs to one restaurant. Writes require both the restaurant role and
 Checkout takes a shared lock on available dishes for the selected kitchen until the order commits. This lets checkouts run concurrently while edits wait for the ticket to be saved. The trade-off is that even edits to unrelated available dishes in that kitchen may wait briefly. For larger menus, narrow the lock to the requested rows.
 
 The order stores the kitchen ticket, total and a sorted representation of dish IDs and quantities. A retry with the original key checks the saved request first. This preserves the original response after a rename, price change or sellout. A fresh order must pass current availability and price checks. The evaluator's original total-only contract remains available to evaluator actors.
+
+## Delivery coverage
+
+The authenticated customer sends a confirmed pin to POST /api/restaurants/nearby. PostGIS filters restaurants in the same account scope to those with an available dish within 7 km, using a GiST geography index. Distance ordering happens before the 100-result limit. Checkout repeats the same radius check for new account orders. Retries are resolved first, and total-only evaluator orders keep their original contract. The delivery radius is independent of the rider dispatch radius.
+
+Search runs in the browser with a lazy-loaded compressed postal directory. The browser remembers one destination per account in local storage. Changing the search clears the pending pin. A confirmed change resets the menu and basket. Device location and map selection remain available without the directory.

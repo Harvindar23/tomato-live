@@ -128,7 +128,7 @@ Customers select a restaurant and fetch its available dishes at `GET /api/restau
 
  Account orders include an `address` and an `items` object such as `{"paneer":1,"lassi":1}` alongside the restaurant, delivery coordinates and total. The server checks the quoted ₹349 against its own prices, accepts 1–20 of each dish and saves the kitchen ticket. Evaluator actors can still use the original total-only contract.
 
-Type part of a Delhi neighbourhood or landmark in the area field, for example `Janp` for Janpath. Suggestions use a small local directory of approximate points. Tap the map to correct the pin or use device location on localhost or HTTPS. No search API, billing account or API key is required. The public [OpenStreetMap tile service](https://operations.osmfoundation.org/policies/tiles/) is best effort and subject to usage limits.
+Customers confirm a delivery address before browsing. The browser remembers one address per customer on that device. Use fictional details on shared accounts. Type a locality, landmark or six-digit PIN in the delivery address field. Choose a suggestion, check the pin and add flat or entrance details. The local search uses a compressed, filtered and deduplicated [GeoNames India postal directory](https://download.geonames.org/export/zip/IN.zip) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), with additional landmarks including [Kodichikkanahalli](https://mapcarta.com/N7617355938). These points approximate areas, not individual buildings. Tap the map to correct the pin or use device location on localhost or HTTPS. No search API, billing account or API key is required. The public [OpenStreetMap tile service](https://operations.osmfoundation.org/policies/tiles/) is best effort and subject to usage limits.
 
 The map pin determines the delivery coordinates. The written address gives the rider entrance details. Leaflet loads street labels from OpenStreetMap over the internet. Map requests share the viewed area with the tile provider. The dashed line is straight-line distance. Riders can open directions in Google Maps. For high-volume hosting, configure an appropriate tile service before scaling.
 
@@ -148,7 +148,10 @@ TOMATO_WORKSPACE_MOCK_PAYMENTS_ENABLED=true
 | Customer | `demo-customer` | `TomatoDemo2026!` |
 | Demo Kitchen | `demo-restaurant` | `TomatoDemo2026!` |
 | Slice House | `demo-pizza` | `TomatoDemo2026!` |
+| Bengaluru Tiffin House | `demo-dosa` | `TomatoDemo2026!` |
 | Rider | `demo-rider` | `TomatoDemo2026!` |
+
+Use Janpath for the Delhi kitchens. For Bengaluru, use Kodichikkanahalli for both the customer and rider and sign in as demo-dosa for the restaurant. Other areas need a registered restaurant in range.
 
 Use three tabs and sign in separately. Select Central Secretariat and go online in the rider tab, choose dishes, enter a fictional address, set the pin and simulate payment in the customer tab, then accept it and mark it ready in the matching restaurant tab. Accept the offer, confirm pickup, and update the location in the rider tab. Observe the customer's tracking view before marking the delivery complete. These are shared test accounts with their own data. They use the same UI and authorization as ordinary accounts. Disable test accounts on real deployments.
 

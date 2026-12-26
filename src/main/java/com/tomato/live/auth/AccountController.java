@@ -35,6 +35,12 @@ class AccountController {
         return accounts.createStaff(ActorIdentity.from(token), request);
     }
 
+    @PostMapping("/api/restaurants/nearby")
+    List<AccountRepository.Restaurant> nearby(JwtAuthenticationToken token,
+                                              @Valid @RequestBody AccountRequests.Destination destination) {
+        return accounts.nearby(ActorIdentity.from(token), destination);
+    }
+
     @GetMapping("/api/restaurants")
     List<AccountRepository.Restaurant> restaurants(JwtAuthenticationToken token) {
         return accounts.restaurants(ActorIdentity.from(token));

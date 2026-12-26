@@ -151,3 +151,5 @@ summary { cursor: pointer; color: var(--accent); font-weight: 700; }
 .password-field input::-ms-reveal { display: none; }
 .password-field button { position: absolute; inset: 0 0 0 auto; display: grid; place-items: center; width: 44px; border: 0; background: transparent; color: var(--muted); }
 .password-field button:hover { color: var(--accent); }
+
+.address-card { max-width: 640px; margin: auto; }

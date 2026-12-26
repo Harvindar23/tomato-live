@@ -11,13 +11,27 @@ import { useAction, useOrders, useTracking } from './useWorkspace'
 import { formatStatus, OrderRef } from './OrderList'
 
 export function CustomerWorkspace({ session }: { session: Session }) {
+  const storageKey = 'tomato.delivery.' + session.id
+  const [destination, setDestination] = useState(() => savedAddress(storageKey))
+  const [editing, setEditing] = useState(!destination)
   const list = useOrders(session)
   const [selected, setSelected] = useState<string>()
   const order = list.orders?.find(item => item.id === selected) ?? list.orders?.[0]
 
+  if (editing || !destination) {
+    return <AddressForm previous={destination} cancel={() => setEditing(false)} save={next => {
+      localStorage.setItem(storageKey, JSON.stringify(next))
+      setDestination(next)
+      setEditing(false)
+    }} />
+  }
+
   return <div className="layout">
     <div className="left">
-      <OrderForm session={session} created={async id => { setSelected(id); await list.reload() }} />
+      <section className="card"><h2>Delivering to</h2><p className="receipt">{destination.address}</p>
+        <button className="link-button" onClick={() => setEditing(true)}>Change address</button>
+      </section>
+      <OrderForm point={destination} session={session} created={async id => { setSelected(id); await list.reload() }} />
       <section className="card">
         <h2>My orders</h2>
         {list.error && <p className="error" role="alert">{list.error}</p>}
@@ -36,10 +50,52 @@ export function CustomerWorkspace({ session }: { session: Session }) {
 
 
 
-function OrderForm({ session, created }: { session: Session; created: (id: string) => Promise<void> }) {
+type Destination = Point & { address: string }
+
+function savedAddress(key: string): Destination | undefined {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) ?? 'null')
+    if (typeof saved?.address === 'string' && Number.isFinite(saved.lat) && Number.isFinite(saved.lng)) return saved
+  } catch {
+    return undefined
+  }
+}
+
+function AddressForm({ previous, save, cancel }: {
+  previous?: Destination; save: (destination: Destination) => void; cancel: () => void
+}) {
+  const [pin, setPin] = useState<Point | undefined>(previous)
+  const [error, setError] = useState('')
+
+  function confirm(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const fields = new FormData(event.currentTarget)
+    const address = [fields.get('details'), fields.get('address')].map(value => String(value).trim()).filter(Boolean).join(', ')
+    if (!pin || !address || address.length > 200) {
+      setError('Enter an address of up to 200 characters and confirm the map pin.')
+      return
+    }
+    save({ lat: pin.lat, lng: pin.lng, address })
+  }
+
+  return <section className="card address-card">
+    <h2>Where should we deliver?</h2>
+    <p className="panel-empty">Choose a suggestion or tap the map to find restaurants within 7 km.</p>
+    <form className="role-form" onSubmit={confirm}>
+      <LocationPicker address initial={previous?.address} point={pin} choose={setPin}
+        invalidate={() => setPin(undefined)} label="Drop-off" />
+      <label>Flat, building or entrance<input name="details" placeholder="Optional delivery details" maxLength={100} /></label>
+      {error && <p className="error" role="alert">{error}</p>}
+      <button className="primary" disabled={!pin}>Save and find restaurants</button>
+      {previous && <button type="button" className="secondary" onClick={cancel}>Keep saved address</button>}
+    </form>
+  </section>
+}
+
+function OrderForm({ session, point, created }: { session: Session; point: Destination; created: (id: string) => Promise<void> }) {
   const [menu, setMenu] = useState<Dish[]>([])
   const [cart, setCart] = useState<Record<string, number>>({})
-  const [point, setPoint] = useState<Point>()
+
   const [restaurant, select] = useState('')
   const [revision, refresh] = useState(0)
   const [loading, setLoading] = useState(false)
@@ -50,9 +106,9 @@ function OrderForm({ session, created }: { session: Session; created: (id: strin
   const key = useRef(crypto.randomUUID())
 
   useEffect(() => {
-    request<Restaurant[]>('/api/restaurants', 'GET', session.token).then(setRestaurants)
+    request<Restaurant[]>('/api/restaurants/nearby', 'POST', session.token, { lat: point.lat, lng: point.lng }).then(setRestaurants)
       .catch(failure => setLoadError(failure.message))
-  }, [session])
+  }, [session, point])
 
   useEffect(() => {
     if (!restaurant) return
@@ -76,10 +132,9 @@ function OrderForm({ session, created }: { session: Session; created: (id: strin
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!point) return
     const form = new FormData(event.currentTarget)
     const payload = { restaurant_id: form.get('restaurant'), total, items: cart,
-      address: String(form.get('address')).trim(), delivery_lat: point.lat, delivery_lng: point.lng }
+      address: point.address, delivery_lat: point.lat, delivery_lng: point.lng }
     void run(async () => {
       const order = await request<Order>('/api/orders', 'POST', session.token, payload, { 'Idempotency-Key': key.current })
       key.current = crypto.randomUUID()
@@ -91,7 +146,7 @@ function OrderForm({ session, created }: { session: Session; created: (id: strin
 
   return <section className="card">
     <div className="panel-title"><span className="badge-icon"><Package size={19} /></span><div><h2>Place an order</h2>
-      <p>Choose a restaurant and enter the delivery details.</p></div></div>
+      <p>Restaurants within 7 km, nearest first.</p></div></div>
     <form className="role-form" onSubmit={submit} onChange={() => { key.current = crypto.randomUUID() }}>
       <label>Restaurant<select name="restaurant" required value={restaurant} disabled={busy} onChange={event => {
         select(event.target.value)
@@ -101,7 +156,7 @@ function OrderForm({ session, created }: { session: Session; created: (id: strin
         <option value="" disabled>{restaurants?.length ? 'Choose a restaurant' : 'No restaurant available'}</option>
         {restaurants?.map(restaurant => <option key={restaurant.id} value={restaurant.id}>{restaurant.name}</option>)}
       </select></label>
-      {restaurants?.length === 0 && <p>No restaurants are open yet. Check back later.</p>}
+      {restaurants?.length === 0 && <p>No restaurants deliver here yet. Try a different address.</p>}
       {restaurant && <button className="link-button" type="button" disabled={loading || busy} onClick={() => {
         setCart({})
         setMenu([])
@@ -117,10 +172,7 @@ function OrderForm({ session, created }: { session: Session; created: (id: strin
         <button type="button" className="secondary" disabled={cart[dish.id] === 20 || busy}
           aria-label={'Add ' + dish.name} onClick={() => adjust(dish.id, 1)}>+</button>
       </div>)}
-      <label>Delivery address<input name="address" maxLength={200} required autoComplete="street-address"
-        placeholder="Flat, street and neighbourhood" /></label>
-      <LocationPicker point={point} choose={setPoint} label="Drop-off" />
-      <button className="primary" disabled={busy || !point || !total}>
+      <button className="primary" disabled={busy || !total}>
         {busy ? 'Placing order…' : 'Place order'} <span>₹{total}</span>
       </button>
     </form>

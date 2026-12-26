@@ -30,25 +30,26 @@ test('independent accounts hand off an order to the next role', async ({ page: c
   await expect(customer.getByRole('button', { name: 'Go online' })).toHaveCount(0)
 
   await rider.getByLabel('Rider area').fill('central')
-  await rider.getByRole('button', { name: 'Central Secretariat' }).click()
+  await rider.getByRole('button', { name: 'Central Secretariat', exact: true }).click()
   await rider.getByRole('button', { name: 'Go online', exact: true }).click()
   await expect(rider.getByRole('status')).toHaveText('Online')
+  await customer.getByLabel('Delivery address').fill('janp')
+  await customer.getByRole('button', { name: 'Janpath', exact: true }).click()
+  await customer.getByLabel('Flat, building or entrance').fill('12')
+  await customer.getByRole('button', { name: 'Save and find restaurants' }).click()
   const select = customer.getByRole('combobox', { name: 'Restaurant', exact: true })
   await select.selectOption({ label: 'Slice House' })
   await customer.getByRole('button', { name: 'Add Garlic bread' }).click()
   await select.selectOption({ label: 'Demo Kitchen' })
   await expect(customer.getByText('Garlic bread')).toHaveCount(0)
-  await customer.getByLabel('Drop-off area').fill('janp')
-  await customer.getByRole('button', { name: 'Janpath' }).click()
   await customer.getByRole('button', { name: 'Add Paneer tikka bowl' }).click()
   await customer.getByRole('button', { name: 'Add Mango lassi' }).click()
-  await customer.getByLabel('Delivery address').fill('12, Central Delhi')
   const created = customer.waitForResponse(response =>
     response.url().endsWith('/api/orders') && response.request().method() === 'POST')
   await customer.getByRole('button', { name: 'Place order' }).click()
   const order = await (await created).json()
   expect(order.total).toBe(349)
-  expect(order.address).toBe('12, Central Delhi')
+  expect(order.address).toBe('12, Janpath')
   const tampered = await customer.request.post('/api/orders', {
     headers: { Authorization: `Bearer ${customerAccount.token}`, 'Idempotency-Key': 'bad-' + order.id },
     data: { restaurant_id: restaurantAccount.id, delivery_lat: 28.6, delivery_lng: 77.2,
@@ -83,7 +84,7 @@ test('independent accounts hand off an order to the next role', async ({ page: c
   await expect(marker).toBeVisible()
   const first = await marker.getAttribute('data-position')
   await rider.getByLabel('Rider area').fill('patel')
-  await rider.getByRole('button', { name: 'Patel Chowk' }).click()
+  await rider.getByRole('button', { name: 'Patel Chowk', exact: true }).click()
   await rider.getByRole('button', { name: 'Update location' }).click()
   await expect(marker).not.toHaveAttribute('data-position', first!, { timeout: 12_000 })
   await expect(customer.getByTestId('eta')).toHaveText(/\d+ min/)
@@ -149,6 +150,12 @@ test('restaurant edits stay isolated and retries preserve the original ticket', 
     headers: { ...customer.headers, 'Idempotency-Key': key }, data: { ...order, restaurant_id: restaurant },
   })
   expect((await place('wrong-' + dish.id, other.id)).status()).toBe(400)
+  const distant = await request.post('/api/orders', {
+    headers: { ...customer.headers, 'Idempotency-Key': 'far-' + dish.id },
+    data: { ...order, delivery_lat: 12.8967, delivery_lng: 77.6124 },
+  })
+  expect(distant.status()).toBe(400)
+  expect((await distant.json()).message).toContain('does not deliver')
   const original = await (await place(dish.id)).json()
   expect(original.total).toBe(199)
   const path = pizza.path + '/' + dish.id
@@ -158,6 +165,26 @@ test('restaurant edits stay isolated and retries preserve the original ticket', 
   expect((await place('new-' + dish.id)).status()).toBe(400)
   expect(await (await place(dish.id)).json()).toEqual(original)
   await request.post('/api/orders/' + original.id + '/status', { headers: customer.headers, data: { status: 'CANCELLED' } })
+})
+
+test('address suggestions filter nearby kitchens and survive sign-in', async ({ page }) => {
+  await signIn(page, 'demo-customer')
+  const address = page.getByLabel('Delivery address')
+  await expect(page.getByRole('combobox', { name: 'Restaurant', exact: true })).toHaveCount(0)
+  await address.fill('560076')
+  await expect(page.getByRole('button', { name: /560076/ }).first()).toBeVisible()
+  await address.fill('Block 5, Kodichikkanalli')
+  await page.getByRole('button', { name: 'Kodichikkanahalli, Bengaluru', exact: true }).click()
+  await page.getByRole('button', { name: 'Save and find restaurants' }).click()
+  const list = page.getByRole('combobox', { name: 'Restaurant', exact: true })
+  await expect(list).toContainText('Bengaluru Tiffin House')
+  await expect(list).not.toContainText('Demo Kitchen')
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await signIn(page, 'demo-customer')
+  await expect(list).toContainText('Bengaluru Tiffin House')
+  await page.getByRole('button', { name: 'Change address' }).click()
+  await address.fill('Mumbai')
+  await expect(page.getByRole('button', { name: 'Save and find restaurants' })).toBeDisabled()
 })
 
 test('keeps sign-in usable on a narrow screen', async ({ page }) => {

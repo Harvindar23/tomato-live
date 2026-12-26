@@ -1,6 +1,7 @@
 package com.tomato.live.order;
 
 import com.tomato.live.auth.ActorIdentity;
+import com.tomato.live.auth.DeliveryArea;
 import com.tomato.live.auth.ActorRepository;
 import com.tomato.live.auth.ActorRole;
 import com.tomato.live.auth.ActorRealm;
@@ -14,12 +15,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class OrderService {
+    private final DeliveryArea area;
     private final Menu menu;
     private final OrderRepository orders;
     private final ActorRepository actors;
     private final DispatchLifecycle dispatch;
 
-    OrderService(OrderRepository orders, ActorRepository actors, DispatchLifecycle dispatch, Menu menu) {
+    OrderService(OrderRepository orders, ActorRepository actors, DispatchLifecycle dispatch, Menu menu, DeliveryArea area) {
+        this.area = area;
         this.menu = menu;
         this.orders = orders;
         this.actors = actors;
@@ -39,6 +42,7 @@ class OrderService {
         }
         String ticket = null;
         if (request.items() != null || actors.realm(customer.id()).orElseThrow() != ActorRealm.EVAL) {
+            area.requireDelivery(request.restaurantId(), request.deliveryLat(), request.deliveryLng());
             ticket = menu.ticket(request);
         }
         Order order = orders.insert(customer.id(), key, request, ticket)

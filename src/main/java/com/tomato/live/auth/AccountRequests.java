@@ -13,6 +13,9 @@ final class AccountRequests {
     private AccountRequests() {
     }
 
+    record Destination(@NotNull @DecimalMin("-90") @DecimalMax("90") Double lat,
+                       @NotNull @DecimalMin("-180") @DecimalMax("180") Double lng) {}
+
     record Login(@NotBlank @Size(max = 64) String username,
                  @NotBlank @Size(max = 72) String password) {
     }

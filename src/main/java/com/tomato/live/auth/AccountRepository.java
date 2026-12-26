@@ -43,6 +43,9 @@ class AccountRepository {
                     ('demo-restaurant','lassi','Mango lassi',100),
                     ('demo-pizza','margherita','Margherita pizza',299),
                     ('demo-pizza','garlic','Garlic bread',119),
+                    ('demo-dosa','dosa','Masala dosa',119),
+                    ('demo-dosa','idli','Idli and vada',89),
+                    ('demo-dosa','coffee','Filter coffee',49),
                     ('demo-pizza','lemon','Fresh lemonade',89)
                 ) AS d(username,id,name,price) ON d.username = c.username
                 WHERE a.realm = 'DEMO' AND a.role = 'RESTAURANT'

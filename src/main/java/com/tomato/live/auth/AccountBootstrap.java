@@ -46,6 +46,8 @@ class AccountBootstrap implements ApplicationRunner {
                 28.6139, 77.209);
         accounts.seed("demo-pizza", "Slice House", password, ActorRole.RESTAURANT, ActorRealm.DEMO, null,
                 28.621, 77.214);
+        accounts.seed("demo-dosa", "Bengaluru Tiffin House", password, ActorRole.RESTAURANT, ActorRealm.DEMO, null,
+                12.899, 77.611);
         accounts.seed("demo-rider", "Demo Rider", password, ActorRole.RIDER, ActorRealm.DEMO, 2, null, null);
     }
 }

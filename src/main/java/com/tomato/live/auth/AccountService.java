@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class AccountService {
+    private final DeliveryArea area;
     private final AccountRepository accounts;
     private final ActorRepository actors;
     private final JwtTokens tokens;
@@ -21,9 +22,10 @@ class AccountService {
     private final boolean mockPayments;
     private final boolean demoEnabled;
 
-    AccountService(AccountRepository accounts, ActorRepository actors, JwtTokens tokens, PasswordEncoder passwords,
+    AccountService(DeliveryArea area, AccountRepository accounts, ActorRepository actors, JwtTokens tokens, PasswordEncoder passwords,
                    @Value("${tomato.workspace.mock-payments:false}") boolean mockPayments,
                    @Value("${tomato.workspace.demo-accounts:false}") boolean demoEnabled) {
+        this.area = area;
         this.accounts = accounts;
         this.actors = actors;
         this.tokens = tokens;
@@ -68,6 +70,13 @@ class AccountService {
         }
         throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_STAFF",
                 "Provide a restaurant with pickup coordinates or a rider with capacity.");
+    }
+
+    List<AccountRepository.Restaurant> nearby(ActorIdentity customer, AccountRequests.Destination point) {
+        if (customer.role() != ActorRole.CUSTOMER) {
+            throw forbidden();
+        }
+        return area.nearby(customer.id(), point.lat(), point.lng());
     }
 
     List<AccountRepository.Restaurant> restaurants(ActorIdentity customer) {

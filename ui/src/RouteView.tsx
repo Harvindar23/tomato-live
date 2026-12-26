@@ -55,7 +55,7 @@ export function RouteView({ destination, rider, order, choose, label, empty, onP
     }
     if (stops.length > 1) L.polyline(stops, { color: '#923528', dashArray: '5 7', weight: 2 }).addTo(layer).bringToBack()
     if (choose) {
-      view.setView(destination, empty ? 12 : Math.max(view.getZoom() || 0, 16), { animate: false })
+      view.setView(destination, empty ? 4 : Math.max(view.getZoom() || 0, 16), { animate: false })
     } else {
       view.fitBounds(L.latLngBounds(stops), { padding: [46, 60], maxZoom: 16, animate: false })
     }
