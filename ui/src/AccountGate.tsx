@@ -1,6 +1,6 @@
 import type { FormEvent } from 'react'
 import { useState } from 'react'
-import { ArrowRight, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, ShieldCheck } from 'lucide-react'
 import { request } from './api'
 import type { Session } from './api'
 import { useAction } from './useWorkspace'
@@ -31,8 +31,7 @@ export function AccountGate({ onLogin }: { onLogin: (session: Session) => void }
         {registering && <label>Name<input name="name" required maxLength={100} autoComplete="name" /></label>}
         <label>Username<input name="username" required maxLength={64} autoComplete="username"
           title="Use 3–64 letters, digits, dots, underscores or hyphens" pattern={registering ? '[A-Za-z0-9][A-Za-z0-9._\\-]{2,63}' : undefined} /></label>
-        <label>Password<input name="password" type="password" required maxLength={72}
-          minLength={registering ? 12 : undefined} autoComplete={registering ? 'new-password' : 'current-password'} /></label>
+        <PasswordField registering={registering} />
         {registering && <small>Use at least 12 characters for your password.</small>}
         <button className="primary" disabled={busy}>{busy ? 'Working…' : registering ? 'Create account' : 'Sign in'}<ArrowRight size={17} /></button>
       </form>
@@ -41,5 +40,21 @@ export function AccountGate({ onLogin }: { onLogin: (session: Session) => void }
         {registering ? 'Back to sign in' : 'Create a customer account'}
       </button>
     </section>
+  </div>
+}
+
+function PasswordField({ registering }: { registering: boolean }) {
+  const [visible, setVisible] = useState(false)
+  const action = visible ? 'Hide password' : 'Show password'
+  return <div>
+    <label htmlFor="account-password">Password</label>
+    <div className="password-field">
+      <input id="account-password" name="password" type={visible ? 'text' : 'password'} required maxLength={72}
+        spellCheck={false} autoCapitalize="none" minLength={registering ? 12 : undefined}
+        autoComplete={registering ? 'new-password' : 'current-password'} />
+      <button type="button" aria-label={action} title={action} onClick={() => setVisible(!visible)}>
+        {visible ? <EyeOff size={19} /> : <Eye size={19} />}
+      </button>
+    </div>
   </div>
 }

@@ -146,3 +146,8 @@ summary { cursor: pointer; color: var(--accent); font-weight: 700; }
 .suggestions button { text-align: left; padding: 10px; color: #28211d; background: #fff; border: 1px solid var(--border); border-radius: 8px; }
 .suggestions button:hover, .suggestions button:focus { background: var(--accent-soft); }
 .dish { flex-wrap: wrap; overflow-wrap: anywhere; }
+.password-field { position: relative; margin-top: 6px; }
+.role-form .password-field input { padding-right: 46px; }
+.password-field input::-ms-reveal { display: none; }
+.password-field button { position: absolute; inset: 0 0 0 auto; display: grid; place-items: center; width: 44px; border: 0; background: transparent; color: var(--muted); }
+.password-field button:hover { color: var(--accent); }
