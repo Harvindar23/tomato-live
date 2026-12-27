@@ -3,9 +3,10 @@ import { LocationPicker } from './LocationPicker'
 import type { Point } from './api'
 import type { FormEvent } from 'react'
 import { useEffect, useRef, useState } from 'react'
-import { Bike, CircleHelp, Clock3, Package } from 'lucide-react'
+import { Bike, Clock3, Package } from 'lucide-react'
 import { request, setStatus } from './api'
-import type { Order, Restaurant, Session, Support } from './api'
+import type { Order, Restaurant, Session } from './api'
+import { OrderChat } from './OrderChat'
 import { DeliveryMap } from './RouteView'
 import { useAction, useOrders, useTracking } from './useWorkspace'
 import { formatStatus, OrderRef } from './OrderList'
@@ -181,18 +182,12 @@ function OrderForm({ session, point, created }: { session: Session; point: Desti
 }
 
 function CustomerOrder({ session, order, reload }: { session: Session; order: Order; reload: () => Promise<void> }) {
-  const [support, setSupport] = useState<Support>()
+
   const { snapshot, connection } = useTracking(order.id, session)
   const { busy, error, run } = useAction()
   const etaSeconds = snapshot?.eta_seconds
   const eta = etaSeconds == null ? '—' : etaSeconds === 0 ? 'Arrived' : `${Math.ceil(etaSeconds / 60)} min`
   const path = `/api/orders/${order.id}`
-
-  function ask(question: string) {
-    void run(async () => setSupport(await request<Support>('/api/support/ask', 'POST', session.token, {
-      order_id: order.id, question,
-    })))
-  }
 
   return <>
     <section className="card tracking">
@@ -216,14 +211,6 @@ function CustomerOrder({ session, order, reload }: { session: Session; order: Or
         <p className="panel-empty">Checkout is currently unavailable. No money has been taken.</p>}
       {error && <p className="error" role="alert">{error}</p>}
     </section>
-    <section className="card support">
-      <div className="panel-title"><span className="badge-icon"><CircleHelp size={19} /></span><div><h2>Order support</h2>
-        <p>Get an update on this delivery.</p></div></div>
-      <div className="questions">
-        <button disabled={busy} onClick={() => ask('Where is my order?')}>Where is my order?</button>
-        <button disabled={busy} onClick={() => ask('Why is my order late?')}>Why is it late?</button>
-      </div>
-      {support && <p className="answer" role="status">{support.answer}</p>}
-    </section>
+    <OrderChat session={session} order={order} />
   </>
 }

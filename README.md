@@ -36,7 +36,7 @@ Use JDK 25 and a dedicated PostgreSQL database with PostGIS installed. Have the 
 | `TOMATO_EVAL_ENABLED` | `false` |
 | `TOMATO_PAYMENT_WEBHOOK_SECRET` | Required to verify payment webhooks |
 | `TOMATO_GEMINI_API_KEY` | Optional. Enables Gemini function selection |
-| `TOMATO_GEMINI_MODEL` | `gemini-2.5-flash-lite` |
+| `TOMATO_GEMINI_MODEL` | `gemini-3.1-flash-lite` |
 | `PORT` | 8080 |
 
 Set `JAVA_HOME` to JDK 25. Run `./mvnw verify` and then `./mvnw spring-boot:run`. On Windows use `.\mvnw.cmd`. The tests start a real HTTP server on a random port and apply Flyway migrations to the configured database. Use a disposable database for testing.
@@ -106,7 +106,11 @@ Each connection starts with the current snapshot. Subsequent events carry new po
 
 Send `POST /api/support/ask` with the owning customer's token and a body such as `{"order_id":"<order UUID>","question":"Why is my order late?"}`.
 
-The response includes an answer, current status, any available ETA, a delay reason for operational reporting, and the tool used. Gemini may select `get_order_status` or `get_delay_reason` when configured. The provider receives the question text. The server executes the selected tool for the authorized order and formats the answer from database facts. Without a key or on provider failure, the server selects the tool locally and returns the same response shape.
+The response includes an answer, current status, any available ETA, a delay reason for operational reporting, and the tool used. Open **Ask Tomato AI** on a selected order. Gemini can select `get_order_status`, `get_delay_reason` or `get_receipt`. Each answer identifies Gemini or the local fallback. History is limited to the last 20 exchanges on the selected order and clears when switching orders. The assistant does not change orders or issue refunds. The provider receives the question text. The server executes the selected tool for the authorized order and formats the answer from database facts. Without a key or on provider failure, the server selects the tool locally and returns the same response shape.
+
+Admins can use **Check delay** in Delivery operations. The endpoint `POST /api/admin/orders/{id}/delay` uses a fixed question and only allows orders in the admin’s own workspace. Customer support requires the owning customer’s token. Restaurants and riders cannot access either endpoint.
+
+To verify a live integration, set `TOMATO_GEMINI_API_KEY` on the server, enable the test accounts, then set `TOMATO_UI_BASE_URL` to the running app and `TOMATO_VERIFY_GEMINI=true` in the test environment. Run `npm test -- live-chat.spec.ts` from `ui/`. This makes real model requests. The test fails on local fallback, incorrect tool selection or incorrect order facts. Normal CI does not need a provider key.
 
 ## Run the simulator
 

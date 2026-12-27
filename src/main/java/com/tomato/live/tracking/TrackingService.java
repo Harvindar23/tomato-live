@@ -2,6 +2,7 @@ package com.tomato.live.tracking;
 
 import com.tomato.live.auth.ActorIdentity;
 import com.tomato.live.auth.ActorRole;
+import com.tomato.live.auth.ActorRepository;
 import com.tomato.live.common.ApiException;
 import com.tomato.live.tracking.TrackingRepository.TrackingOrder;
 import java.util.Map;
@@ -16,8 +17,10 @@ import org.springframework.stereotype.Service;
 public class TrackingService {
     private final TrackingRepository repository;
     private final EtaEstimator eta;
+    private final ActorRepository actors;
 
-    TrackingService(TrackingRepository repository, EtaEstimator eta) {
+    TrackingService(TrackingRepository repository, EtaEstimator eta, ActorRepository actors) {
+        this.actors = actors;
         this.repository = repository;
         this.eta = eta;
     }
@@ -28,6 +31,17 @@ public class TrackingService {
         if (customer.role() != ActorRole.CUSTOMER || !customer.id().equals(order.customerId())) {
             throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Only the order owner can track this order.");
         }
+        return snapshot(order);
+    }
+
+    public TrackingSnapshot forSupport(UUID id, ActorIdentity actor) {
+        if (actor.role() != ActorRole.ADMIN) {
+            return forCustomer(id, actor);
+        }
+        var order = repository.find(Set.of(id)).stream().findFirst()
+                .filter(value -> actors.realm(actor.id()).filter(realm ->
+                        actors.realm(value.customerId()).orElseThrow() == realm).isPresent())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND", "Order does not exist."));
         return snapshot(order);
     }
 

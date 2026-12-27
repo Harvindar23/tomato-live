@@ -18,9 +18,13 @@ class SupportService {
     }
 
     SupportAnswer ask(ActorIdentity actor, UUID orderId, String question) {
-        tracking.forCustomer(orderId, actor);
-        var choice = router.choose(question);
+        tracking.forSupport(orderId, actor);
+        String validated = SupportPolicy.validate(question);
+        var choice = router.choose(validated);
         var tool = choice.orElseGet(() -> SupportTool.localChoice(question));
+        if (tool == SupportTool.HELP) {
+            throw SupportPolicy.unsupported();
+        }
         var result = tools.execute(tool, orderId, actor);
         return new SupportAnswer(result.answer(), result.snapshot().status(), result.snapshot().etaSeconds(),
                 result.delay(), tool.functionName(), choice.isPresent() ? "gemini" : "local");

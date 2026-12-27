@@ -28,7 +28,7 @@ The ETA uses two legs before pickup and one after pickup. A geographic distance 
 
 ## Support tools
 
-The support endpoint checks ownership before sending the question to the optional Gemini tool selector. Only two read operations are allowed. The server binds the selected tool to the authorized order, reads its location, status and payment facts in a consistent database snapshot, and formats the response. The model cannot supply an order ID or a status. If the provider is unavailable, the local tool selector uses the same facts and response formatting.
+The support endpoint checks ownership before sending the question to the optional Gemini tool selector. The server checks scope and screens for unrelated, private and action requests before routing. It permits only read operations for status, delay and receipt. A separate help decision rejects unsupported questions. Text screening is a usability filter. The security boundary is the authenticated role, order ownership or admin workspace, and the fixed set of server-side queries. The model has no write tools, and arbitrary model text never becomes a response. The server binds the selected tool to the authorized order, reads its location, status and payment facts in a consistent database snapshot, and formats the response. The model cannot supply an order ID or a status. If the provider is unavailable, the local tool selector uses the same facts and response formatting.
 
 ## Verification
 

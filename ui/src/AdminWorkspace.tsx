@@ -1,3 +1,4 @@
+import { DelayCheck } from './OrderChat'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { LocationPicker } from './LocationPicker'
@@ -52,6 +53,8 @@ export function AdminWorkspace({ session }: { session: Session }) {
       <ul className="role-rows">{list.orders?.map(order => <li key={order.id}>
         <div><OrderRef order={order} /> · {order.restaurant}<p>{order.items} · ₹{order.total}</p></div>
         <strong>{order.status === 'READY' && !order.rider_id ? 'Awaiting rider' : formatStatus(order)}</strong>
+        {!['CANCELLED', 'DELIVERED'].includes(order.status) &&
+          <DelayCheck key={order.status + order.payment_status + order.rider_id} session={session} order={order} />}
       </li>)}</ul>
     </section>
   </div>

@@ -10,7 +10,7 @@ export type Order = {
 }
 export type Offer = { offer_id: string; order_id: string }
 export type Snapshot = { order_id: string; status: Status; rider: Point | null; eta_seconds: number | null }
-export type Support = { answer: string; delay_reason: string; mode: string }
+export type Support = { tool: string; answer: string; delay_reason: string; mode: string }
 
 async function fail(response: Response): Promise<never> {
   const body = await response.json().catch(() => null)

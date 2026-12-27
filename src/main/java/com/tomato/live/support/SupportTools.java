@@ -20,9 +20,14 @@ class SupportTools {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Result execute(SupportTool tool, UUID orderId, ActorIdentity customer) {
-        var snapshot = tracking.forCustomer(orderId, customer);
-        var delay = DelayReason.from(snapshot, facts.find(orderId));
+        var snapshot = tracking.forSupport(orderId, customer);
+        var receipt = facts.find(orderId);
+        var delay = DelayReason.from(snapshot, receipt);
         String answer = switch (tool) {
+            case RECEIPT -> (receipt.items() == null ? "" : receipt.items() + ". ")
+                    + "Total ₹" + receipt.total().toPlainString() + ". "
+                    + (receipt.paid() ? "Payment received." : "No successful payment recorded.");
+            case HELP -> "I can check delivery status, ETA, delays and payment for this order. I can’t change it.";
             case ORDER_STATUS -> summarize(snapshot, delay);
             case DELAY_REASON -> delay.explanation() + " " + summarize(snapshot, delay);
         };
