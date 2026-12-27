@@ -6,6 +6,10 @@ A Java 25 backend for restaurant order dispatch and live rider tracking.
 
 Tomato Live handles actor provisioning, orders, signed payments, dispatch, live tracking, and grounded order support. See [architecture](ARCHITECTURE.md).
 
+[Open the application](https://tomato-lived.onrender.com/app/) · [API documentation](https://tomato-lived.onrender.com/docs) · [Health](https://tomato-lived.onrender.com/actuator/health) · [Deployment guide](DEPLOYMENT.md)
+
+The public deployment uses shared test accounts and mock payments. Use fictional addresses only. The first request after inactivity may take a minute or longer. See [test accounts](#test-accounts) for the three-role delivery walkthrough.
+
 ## Run locally with Docker Compose
 
 Set `DB_PASSWORD` to a fresh local password and `TOMATO_JWT_SECRET` to a securely generated value of at least 32 bytes in your shell or an untracked `.env` file. For example, generate a signing secret with `openssl rand -hex 32`. Then run
@@ -123,6 +127,8 @@ python simulator/dispatch.py --url http://127.0.0.1:8080 --orders 300 --riders 1
 The default workload is 200 orders and 100 riders. The simulator creates synthetic orders and actors in the target database, pings moving rider positions, and completes deliveries to release slots. It exits nonzero if it observes an assignment invariant violation or if orders remain undelivered after the drain window. Reported latency includes rider offer polling and acceptance. Use an isolated database for the run.
 
 One local run submitted 300 orders over 120 seconds with 100 moving riders. All 300 were delivered, with zero observed duplicate assignments or capacity violations. Ready-to-accept latency was 0.636 seconds at p50 and 0.785 seconds at p95. This measures the loopback setup with PostgreSQL 18.6 and PostGIS 3.7.0.
+
+On 27 December 2026, the public Render deployment at commit `b4149d2` delivered 300 of 300 synthetic orders with 100 riders and capacity two. The simulator used a 120-second submission window and allowed another 120 seconds for completion. It observed zero duplicate assignments and zero capacity violations. Median ready-to-accept time was 15.596 seconds and p95 was 18.459 seconds. This interval starts before the READY request and ends when the client receives the acceptance response. It includes network time and simulated rider polling. Measuring worker latency separately requires timestamps for the READY commit and offer creation.
 
 ## Account workspaces
 

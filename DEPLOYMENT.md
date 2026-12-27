@@ -38,4 +38,12 @@ The GitHub workflow verifies the container locally on its runner. A passing work
 - **Double assignment.** Follow the READY transaction into the durable queue, then the order lock, atomic slot reservation, and partial unique offer index.
 - **Late acceptance.** The acceptance update evaluates the expiration against the database clock while holding the order lock. The timeout worker handles release and the next offer, and a late acceptance fails even if that worker is delayed.
 - **Location throughput.** Each ping replaces one latest-position row. The GiST index narrows the search to nearby riders and a database timestamp excludes riders after 60 seconds without a ping. Benchmark shared database contention before moving ingestion to a separate store.
-- **AI and verification.** Gemini chooses from two named tools. The application authorizes the order, loads the facts, and renders factual fields. Review which choices were made with AI assistance and use the integration tests to explain how they were checked.
+- **AI and verification.** Gemini selects a read-only tool for status, delay or receipt. The server checks ownership and supplies the order ID. The live chat test checks the selected reference, the outgoing order ID and the current status from the order API before checking the answer.
+
+## Operating the hosted sandbox
+
+Render runs the UI and API in one Docker image. Auto-deploy is off. A push runs CI, and a manual deployment releases both together. Verify the deployed commit, health and API documentation after each release. Neon stores the data separately, so rolling back the image does not undo database migrations.
+
+Check Render instance hours and bandwidth, Neon compute hours and storage, and Gemini request quotas before a load test. The dispatch worker polls PostgreSQL while the application is running. Continuous polling can keep Neon awake. Allow idle services to sleep and account for startup time in client timeouts.
+
+For a private deployment, use a separate database, replace the evaluation secrets and turn off evaluator actors, shared logins and mock checkout. Rotate any exposed credentials. A real checkout requires a payment provider.
